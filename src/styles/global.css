@@ -304,3 +304,86 @@ a {
     padding: 20px 22px calc(var(--navbar-h) + 26px);
   }
 }
+
+/* ================= 视觉风格：玻璃拟态 ================= */
+html.style-glass body {
+  background-color: var(--bg);
+}
+
+html.style-glass body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(620px 480px at 6% -6%, color-mix(in srgb, var(--primary) 34%, transparent), transparent 62%),
+    radial-gradient(520px 420px at 102% 4%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%),
+    radial-gradient(760px 560px at 55% 112%, color-mix(in srgb, var(--primary-deep) 14%, transparent), transparent 58%);
+}
+
+html.style-glass .card {
+  background: color-mix(in srgb, var(--card) 82%, transparent);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+
+/* ================= 视觉风格：多巴胺 ================= */
+html.style-dopamine body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(460px 460px at 92% -4%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 62%),
+    radial-gradient(540px 460px at -4% 8%, color-mix(in srgb, var(--primary-deep) 20%, transparent), transparent 60%),
+    radial-gradient(680px 520px at 50% 118%, color-mix(in srgb, #ff9d00 16%, transparent), transparent 60%),
+    radial-gradient(420px 420px at 100% 100%, color-mix(in srgb, #7c3aed 16%, transparent), transparent 60%);
+}
+
+html.style-dopamine .card {
+  border: 1.5px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--primary-deep) 10%, transparent);
+}
+
+html.style-dopamine .h-title,
+html.style-dopamine .s-title {
+  color: var(--accent-deep);
+}
+
+/* ================= 视觉风格：自然主义 ================= */
+html.style-nature body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 10px 10px, color-mix(in srgb, var(--primary-deep) 16%, transparent) 2.6px, transparent 3.5px) 0 0 / 46px 46px repeat,
+    linear-gradient(120deg, color-mix(in srgb, var(--primary) 16%, transparent), transparent 40%),
+    radial-gradient(480px 480px at 104% 0%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 60%),
+    radial-gradient(520px 400px at -4% 104%, color-mix(in srgb, var(--primary-deep) 15%, transparent), transparent 62%);
+  -webkit-mask-image: radial-gradient(160% 110% at 50% 0%, #000 62%, transparent 100%);
+  mask-image: radial-gradient(160% 110% at 50% 0%, #000 62%, transparent 100%);
+}
+
+html.style-nature .card {
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--primary-deep) 16%, transparent);
+}
+
+/* ================= 深色模式微调 ================= */
+html[data-mode='dark'] body {
+  color-scheme: dark;
+}
+
+html[data-mode='dark'] .card {
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.28);
+}
+
+html.style-dopamine[data-mode='dark'] .card {
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+}

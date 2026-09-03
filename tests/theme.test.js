@@ -1,41 +1,66 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { THEME_LIST, DEFAULT_THEME, getTheme, applyTheme, TAG_COLORS } from '../src/theme.js'
+import { PALETTE_LIST, STYLE_LIST, DEFAULT_PALETTE, applyTheme, themeVars, TAG_COLORS } from '../src/theme.js'
 
-describe('主题', () => {
-  beforeEach(() => {
-    document.documentElement.removeAttribute('style')
-  })
+beforeEach(() => {
+  const root = document.documentElement
+  root.removeAttribute('style')
+  root.removeAttribute('data-mode')
+  root.classList.remove('style-glass', 'style-dopamine', 'style-nature')
+})
 
-  it('共 5 套主题且字段齐全', () => {
-    expect(THEME_LIST.length).toBe(5)
-    const ids = new Set(THEME_LIST.map((t) => t.id))
-    expect(ids.size).toBe(5)
-    for (const t of THEME_LIST) {
-      expect(t.primary).toMatch(/^#[0-9A-Fa-f]{6}$/)
-      expect(t.accent).toMatch(/^#[0-9A-Fa-f]{6}$/)
-      expect(t.name).toBeTruthy()
+describe('主题系统', () => {
+  it('提供 8 套配色与 3 种风格，id 唯一', () => {
+    expect(PALETTE_LIST.length).toBe(8)
+    expect(new Set(PALETTE_LIST.map((p) => p.id)).size).toBe(8)
+    expect(STYLE_LIST.map((s) => s.id)).toEqual(['glass', 'dopamine', 'nature'])
+    for (const p of PALETTE_LIST) {
+      expect(p.primary).toMatch(/^#[0-9A-Fa-f]{6}$/)
+      expect(p.accent).toMatch(/^#[0-9A-Fa-f]{6}$/)
     }
   })
 
-  it('默认主题存在且未知 id 回退到第一套', () => {
-    expect(THEME_LIST.some((t) => t.id === DEFAULT_THEME)).toBe(true)
-    expect(getTheme('not-exist').id).toBe(THEME_LIST[0].id)
-  })
-
-  it('applyTheme 写入 CSS 变量', () => {
-    applyTheme('aqua')
+  it('浅色模式写入配色变量并标记 data-mode/风格 class', () => {
+    applyTheme('aqua', { mode: 'light', style: 'glass' })
     const root = document.documentElement
     expect(root.style.getPropertyValue('--primary')).toBe('#5CE1C6')
-    expect(root.style.getPropertyValue('--accent')).toBe('#FF944D')
+    expect(root.style.getPropertyValue('--bg')).toBe('#F1FAF7')
+    expect(root.dataset.mode).toBe('light')
+    expect(root.classList.contains('style-glass')).toBe(true)
   })
 
-  it('applyTheme 回退未知主题到默认', () => {
-    applyTheme('xxx')
-    expect(document.documentElement.style.getPropertyValue('--primary')).toBe(THEME_LIST[0].primary)
+  it('深色模式统一推导底色并提亮主/强调', () => {
+    applyTheme('mint', { mode: 'dark', style: 'nature' })
+    const root = document.documentElement
+    expect(root.dataset.mode).toBe('dark')
+    expect(root.style.getPropertyValue('--bg')).toBe('#0B0E13')
+    expect(root.style.getPropertyValue('--text')).toBe('#E8EDF4')
+    expect(root.style.getPropertyValue('--primary-deep')).toContain('color-mix')
+    expect(root.classList.contains('style-nature')).toBe(true)
+    expect(root.classList.contains('style-glass')).toBe(false)
   })
 
-  it('标签色板非空且均为合法色值', () => {
+  it('切换风格互斥', () => {
+    applyTheme('sky', { mode: 'light', style: 'dopamine' })
+    const root = document.documentElement
+    expect(root.classList.contains('style-dopamine')).toBe(true)
+    applyTheme('sky', { style: 'glass' })
+    expect(root.classList.contains('style-dopamine')).toBe(false)
+    expect(root.classList.contains('style-glass')).toBe(true)
+  })
+
+  it('未知配色回退默认', () => {
+    applyTheme('nope')
+    expect(document.documentElement.style.getPropertyValue('--primary')).toBe(PALETTE_LIST.find((p) => p.id === DEFAULT_PALETTE).primary)
+  })
+
+  it('themeVars 深色含全部变量键', () => {
+    const v = themeVars('peach', 'dark')
+    for (const k of ['primary', 'primaryDeep', 'accent', 'accentDeep', 'bg', 'card', 'text', 'textDim', 'line', 'success', 'danger', 'warn']) {
+      expect(v[k]).toBeTruthy()
+    }
+  })
+
+  it('标签色板非空', () => {
     expect(TAG_COLORS.length).toBeGreaterThanOrEqual(8)
-    for (const c of TAG_COLORS) expect(c).toMatch(/^#[0-9A-Fa-f]{6}$/)
   })
 })

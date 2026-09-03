@@ -12,6 +12,8 @@ export function defaultState() {
     version: 1,
     settings: {
       theme: 'mint',
+      mode: 'light',
+      style: 'glass',
       pomodoroFocusMin: 25,
       pomodoroBreakMin: 5,
       dailyFocusGoalMin: 120,
@@ -35,7 +37,7 @@ const PROJECT_PATCH_KEYS = ['name', 'type', 'desc', 'totalWorkload', 'workloadUn
 const CHECKIN_PATCH_KEYS = ['name', 'unit', 'dailyTargetCount', 'fixedDurationMin', 'startDate', 'endDate', 'rule', 'countUnlimited']
 const REVIEW_PATCH_KEYS = ['type', 'periodDate', 'fields']
 const TAG_PATCH_KEYS = ['name', 'color']
-const SETTINGS_KEYS = ['theme', 'pomodoroFocusMin', 'pomodoroBreakMin', 'dailyFocusGoalMin', 'navOrder', 'homeOrder', 'showProjectsOnHome']
+const SETTINGS_KEYS = ['theme', 'mode', 'style', 'pomodoroFocusMin', 'pomodoroBreakMin', 'dailyFocusGoalMin', 'navOrder', 'homeOrder', 'showProjectsOnHome']
 
 function patch(obj, patchObj, keys) {
   for (const k of keys) {
@@ -584,10 +586,14 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
   }
 
   // ---------- 设置 ----------
+  function applyThemeAll() {
+    applyTheme(state.settings.theme, { mode: state.settings.mode || 'light', style: state.settings.style || 'glass' })
+  }
+
   function setSetting(key, value) {
     if (!SETTINGS_KEYS.includes(key)) return
     state.settings[key] = value
-    if (key === 'theme') applyTheme(value)
+    if (key === 'theme' || key === 'mode' || key === 'style') applyThemeAll()
     scheduleSave()
   }
 
@@ -600,7 +606,7 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
       await persistNow()
     }
     if (migrateLegacySubTasks()) await persistNow()
-    applyTheme(state.settings.theme)
+    applyThemeAll()
     state.ready = true
   }
 
@@ -608,7 +614,7 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     const data = await dbImpl.load()
     if (data) Object.assign(state, normalizeData(data))
     if (migrateLegacySubTasks()) await persistNow()
-    applyTheme(state.settings.theme)
+    applyThemeAll()
   }
 
   function exportData() {
@@ -631,14 +637,14 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     if (migrateLegacySubTasks()) {
       /* 迁移旧备份中的项目子任务为普通待办 */
     }
-    applyTheme(state.settings.theme)
+    applyThemeAll()
     await persistNow()
   }
 
   async function clearAll() {
     await dbImpl.backupCurrent()
     Object.assign(state, defaultState())
-    applyTheme(state.settings.theme)
+    applyThemeAll()
     await persistNow()
   }
 

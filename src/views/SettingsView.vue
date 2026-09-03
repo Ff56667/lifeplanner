@@ -2,21 +2,36 @@
   <div class="settings">
     <section class="card s-card">
       <h2 class="s-title"><Icon name="settings" :size="16" /> 外观主题</h2>
-      <div class="theme-grid">
-        <button
-          v-for="t in THEME_LIST"
-          :key="t.id"
-          type="button"
-          class="theme-card"
-          :class="{ on: store.state.settings.theme === t.id }"
-          @click="store.setSetting('theme', t.id)"
-        >
-          <span class="sw-row">
-            <i class="sw big" :style="{ background: t.primary }" />
-            <i class="sw big" :style="{ background: t.accent }" />
-          </span>
-          <span class="theme-name">{{ t.name }}</span>
-        </button>
+
+      <div class="field">
+        <span class="field-label">视觉风格</span>
+        <SegControl :model-value="store.state.settings.style" :options="styleOptions" @update:model-value="store.setSetting('style', $event)" />
+        <p class="muted style-desc">{{ styleDesc }}</p>
+      </div>
+
+      <div class="field">
+        <span class="field-label">配色方案</span>
+        <div class="theme-grid">
+          <button
+            v-for="t in PALETTE_LIST"
+            :key="t.id"
+            type="button"
+            class="theme-card"
+            :class="{ on: store.state.settings.theme === t.id }"
+            @click="store.setSetting('theme', t.id)"
+          >
+            <span class="sw-row">
+              <i class="sw big" :style="{ background: t.primary }" />
+              <i class="sw big" :style="{ background: t.accent }" />
+            </span>
+            <span class="theme-name">{{ t.name }}</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="field-label">明暗模式</span>
+        <SegControl :model-value="store.state.settings.mode || 'light'" :options="[{ label: '☀ 浅色', value: 'light' }, { label: '🌙 深色', value: 'dark' }]" @update:model-value="store.setSetting('mode', $event)" />
       </div>
     </section>
 
@@ -76,7 +91,7 @@
     <section class="card s-card">
       <h2 class="s-title"><Icon name="checkCircle" :size="16" /> 关于</h2>
       <p class="muted desc">
-        Ultimate Life System v2.1.2 · 本地任务与项目管理<br />
+        Ultimate Life System v2.1.3 · 本地任务与项目管理<br />
         数据存放于本机 IndexedDB，无需账号，离线可用。
       </p>
     </section>
@@ -98,13 +113,21 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { store } from '../store.js'
-import { THEME_LIST } from '../theme.js'
+import { PALETTE_LIST, STYLE_LIST } from '../theme.js'
+import SegControl from '../components/ui/SegControl.vue'
 import { showToast } from '../ui.js'
 import { askConfirm } from '../ui.js'
 import { fileDateStamp } from '../format.js'
 import Icon from '../components/ui/Icon.vue'
 import BaseModal from '../components/ui/BaseModal.vue'
 import Switch from '../components/ui/Switch.vue'
+
+const styleOptions = STYLE_LIST.map((s) => ({ label: s.name, value: s.id }))
+const styleDesc = computed(() => {
+  const s = STYLE_LIST.find((x) => x.id === store.state.settings.style) || STYLE_LIST[0]
+  return s.desc
+})
+
 
 const focusMin = ref(store.state.settings.pomodoroFocusMin)
 const breakMin = ref(store.state.settings.pomodoroBreakMin)
