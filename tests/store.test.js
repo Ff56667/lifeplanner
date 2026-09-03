@@ -145,38 +145,41 @@ describe('项目 actions', () => {
     expect(store.state.projects.find((x) => x.id === p2.id).progressMode).toBe('count')
   })
 
-  it('子任务支持预计时长（小时）与顺序归属', () => {
+  it('项目任务支持预计时长（小时）与顺序归属', () => {
     const p = store.addProject({ name: 'p' })
     const s = store.addSubTask({ projectId: p.id, name: 'x' })
     expect(s.estimatedHours).toBe(0)
+    expect(s.projectId).toBe(p.id)
+    expect(s.parentId).toBeNull()
     const s2 = store.addSubTask({ projectId: p.id, name: 'y', estimatedHours: 3.5, dueAt: 123 })
     expect(s2.estimatedHours).toBe(3.5)
+    expect(s2.timeType).toBe('datetime')
+    expect(s2.startAt).toBe(123)
     expect(s.order).toBe(0)
     expect(s2.order).toBe(1)
     store.updateSubTask(s.id, { estimatedHours: 2 })
-    expect(store.state.projectSubTasks.find((x) => x.id === s.id).estimatedHours).toBe(2)
+    expect(store.state.todos.find((x) => x.id === s.id).estimatedHours).toBe(2)
   })
 
-  it('cycleSubTaskStatus 按 未开始→进行中→已完成→未开始 循环', () => {
+  it('cycleSubTaskStatus 按勾选切换 完成/未完成（普通待办语义）', () => {
     const p = store.addProject({ name: 'p' })
     const s = store.addSubTask({ projectId: p.id, name: 'x' })
     store.cycleSubTaskStatus(s.id)
-    expect(store.state.projectSubTasks[0].status).toBe('doing')
+    const t = store.state.todos.find((x) => x.id === s.id)
+    expect(t.completed).toBe(true)
+    expect(t.completedAt).toBe(1000000000000)
     store.cycleSubTaskStatus(s.id)
-    expect(store.state.projectSubTasks[0].status).toBe('done')
-    expect(store.state.projectSubTasks[0].completedAt).toBe(1000000000000)
-    store.cycleSubTaskStatus(s.id)
-    expect(store.state.projectSubTasks[0].status).toBe('todo')
-    expect(store.state.projectSubTasks[0].completedAt).toBeNull()
+    expect(t.completed).toBe(false)
+    expect(t.completedAt).toBeNull()
   })
 
-  it('setSubTaskOnHome 开关', () => {
+  it('setSubTaskOnHome 开关（保留兼容字段）', () => {
     const p = store.addProject({ name: 'p' })
     const s = store.addSubTask({ projectId: p.id, name: 'x' })
     store.setSubTaskOnHome(s.id, true)
-    expect(store.state.projectSubTasks[0].onHome).toBe(true)
+    expect(store.state.todos.find((x) => x.id === s.id).onHome).toBe(true)
     store.setSubTaskOnHome(s.id, false)
-    expect(store.state.projectSubTasks[0].onHome).toBe(false)
+    expect(store.state.todos.find((x) => x.id === s.id).onHome).toBe(false)
   })
 
   it('archiveProject 标记完成', () => {
@@ -186,13 +189,43 @@ describe('项目 actions', () => {
     expect(store.state.projects[0].completedAt).toBe(1000000000000)
   })
 
-  it('deleteProject 级联删除子任务', () => {
+  it('deleteProject 级联删除其任务（含 todo 子任务树）', () => {
     const p = store.addProject({ name: 'p' })
-    store.addSubTask({ projectId: p.id, name: 'a' })
-    store.addSubTask({ projectId: p.id, name: 'b' })
+    const a = store.addSubTask({ projectId: p.id, name: 'a' })
+    const b = store.addSubTask({ projectId: p.id, name: 'b' })
+    const child = store.addTodo({ title: 'a的子', parentId: a.id })
+    const other = store.addTodo({ title: '无关任务' })
     store.deleteProject(p.id)
     expect(store.state.projects).toHaveLength(0)
+    const ids = store.state.todos.map((t) => t.id)
+    expect(ids).not.toContain(a.id)
+    expect(ids).not.toContain(b.id)
+    expect(ids).not.toContain(child.id)
+    expect(ids).toContain(other.id)
+  })
+
+  it('migrateLegacySubTasks 把旧版项目子任务并入 todos', () => {
+    const p = store.addProject({ name: 'p' })
+    const legacy = [
+      { id: 'L1', projectId: p.id, name: '旧任务A', status: 'done', dueAt: 1000, completedAt: 999, onHome: true, estimatedHours: 2, tagIds: ['t9'], createdAt: 1 },
+      { id: 'L2', projectId: p.id, name: '旧任务B', status: 'doing', dueAt: null, onHome: false, estimatedHours: 0, tagIds: [], createdAt: 2 },
+    ]
+    store.state.projectSubTasks.push(...legacy)
+    expect(store.migrateLegacySubTasks()).toBe(true)
+    const a = store.state.todos.find((x) => x.id === 'L1')
+    expect(a.title).toBe('旧任务A')
+    expect(a.projectId).toBe(p.id)
+    expect(a.completed).toBe(true)
+    expect(a.completedAt).toBe(999)
+    expect(a.timeType).toBe('datetime')
+    expect(a.startAt).toBe(1000)
+    expect(a.onHome).toBe(true)
+    expect(a.estimatedHours).toBe(2)
+    const b = store.state.todos.find((x) => x.id === 'L2')
+    expect(b.completed).toBe(false)
+    expect(b.timeType).toBe('none')
     expect(store.state.projectSubTasks).toHaveLength(0)
+    expect(store.migrateLegacySubTasks()).toBe(false)
   })
 })
 
@@ -269,7 +302,7 @@ describe('标签 actions', () => {
     expect(store.state.tags).toHaveLength(0)
     expect(store.state.todos.find((x) => x.id === todo.id).tagIds).toEqual([])
     expect(store.state.projects.find((x) => x.id === p.id).tagIds).toEqual([])
-    expect(store.state.projectSubTasks.find((x) => x.id === s.id).tagIds).toEqual([])
+    expect(store.state.todos.find((x) => x.id === s.id).tagIds).toEqual([])
   })
 })
 

@@ -30,9 +30,8 @@ export function defaultState() {
   }
 }
 
-const TODO_PATCH_KEYS = ['title', 'note', 'timeType', 'startAt', 'endAt', 'tagIds', 'parentId', 'recurrence', 'priority']
+const TODO_PATCH_KEYS = ['title', 'note', 'timeType', 'startAt', 'endAt', 'tagIds', 'parentId', 'recurrence', 'priority', 'projectId', 'estimatedHours', 'onHome']
 const PROJECT_PATCH_KEYS = ['name', 'type', 'desc', 'totalWorkload', 'workloadUnit', 'deadline', 'tagIds', 'completed', 'completedAt', 'progressMode']
-const SUBTASK_PATCH_KEYS = ['name', 'status', 'dueAt', 'onHome', 'tagIds', 'estimatedHours']
 const CHECKIN_PATCH_KEYS = ['name', 'unit', 'dailyTargetCount', 'fixedDurationMin', 'startDate', 'endDate', 'rule', 'countUnlimited']
 const REVIEW_PATCH_KEYS = ['type', 'periodDate', 'fields']
 const TAG_PATCH_KEYS = ['name', 'color']
@@ -86,7 +85,7 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
   }
 
   // ---------- 待办 ----------
-  function addTodo({ title, note = '', timeType = 'none', startAt = null, endAt = null, tagIds = [], parentId = null, recurrence = null, priority = null } = {}) {
+  function addTodo({ title, note = '', timeType = 'none', startAt = null, endAt = null, tagIds = [], parentId = null, recurrence = null, priority = null, projectId = null, estimatedHours = 0, onHome = false } = {}) {
     const todo = {
       id: uid(),
       title,
@@ -98,6 +97,9 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
       parentId,
       recurrence: recurrence || null,
       priority: priority || null,
+      projectId: projectId || null,
+      estimatedHours: Number(estimatedHours) || 0,
+      onHome: !!onHome,
       completed: false,
       completedAt: null,
       order: state.todos.length,
@@ -186,6 +188,9 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
       parentId: t.parentId,
       recurrence: rec,
       priority: t.priority || null,
+      projectId: t.projectId || null,
+      estimatedHours: Number(t.estimatedHours) || 0,
+      onHome: !!t.onHome,
       completed: false,
       completedAt: null,
       order: nextOrder,
@@ -236,7 +241,11 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
 
   function deleteProject(id) {
     state.projects = state.projects.filter((p) => p.id !== id)
-    state.projectSubTasks = state.projectSubTasks.filter((s) => s.projectId !== id)
+    // 级联删除该项目全部任务（含其 todo 子任务树）
+    const projectRoots = state.todos.filter((t) => t.projectId === id)
+    const ids = new Set()
+    for (const r of projectRoots) for (const sid of subtreeIds(r.id)) ids.add(sid)
+    state.todos = state.todos.filter((t) => !ids.has(t.id))
     scheduleSave()
   }
 
@@ -248,51 +257,81 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     scheduleSave()
   }
 
-  function addSubTask({ projectId, name, status = 'todo', dueAt = null, onHome = false, tagIds = [], estimatedHours = 0 } = {}) {
-    const sub = {
-      id: uid(),
-      projectId,
-      name,
-      status,
-      dueAt,
-      onHome: !!onHome,
-      tagIds: tagIds || [],
-      estimatedHours: Number(estimatedHours) || 0,
-      order: state.projectSubTasks.filter((s) => s.projectId === projectId).length,
-      createdAt: now(),
+  // ---------- 项目任务 = 带 projectId 的普通待办（模型统一）----------
+  // 旧版 projectSubTasks 集合一次性迁移进 todos（幂等：只有残留数据时才生效）
+  function migrateLegacySubTasks() {
+    if (!state.projectSubTasks.length) return false
+    for (const s of state.projectSubTasks) {
+      const done = s.status === 'done'
+      state.todos.push({
+        id: s.id,
+        title: s.name || '未命名任务',
+        note: '',
+        timeType: s.dueAt != null ? 'datetime' : 'none',
+        startAt: s.dueAt || null,
+        endAt: null,
+        tagIds: s.tagIds || [],
+        parentId: null,
+        recurrence: null,
+        priority: null,
+        projectId: s.projectId || null,
+        estimatedHours: Number(s.estimatedHours) || 0,
+        onHome: !!s.onHome,
+        completed: done,
+        completedAt: done ? s.completedAt || now() : null,
+        order: state.todos.length,
+        createdAt: s.createdAt || now(),
+      })
     }
-    state.projectSubTasks.push(sub)
-    scheduleSave()
-    return sub
+    state.projectSubTasks = []
+    return true
+  }
+
+  // 兼容旧调用：创建/更新“项目任务”即操作普通 todo
+  function addSubTask({ projectId, name, dueAt = null, onHome = false, tagIds = [], estimatedHours = 0, note = '' } = {}) {
+    return addTodo({ title: name, note, timeType: dueAt != null ? 'datetime' : 'none', startAt: dueAt, endAt: null, tagIds, projectId, estimatedHours, onHome })
   }
 
   function updateSubTask(id, p) {
-    const sub = state.projectSubTasks.find((x) => x.id === id)
-    if (!sub) return null
-    patch(sub, p, SUBTASK_PATCH_KEYS)
+    const t = state.todos.find((x) => x.id === id)
+    if (!t) return null
+    const mapped = {}
+    if ('name' in p) mapped.title = p.name
+    if ('note' in p) mapped.note = p.note
+    if ('dueAt' in p) {
+      if (p.dueAt != null) {
+        mapped.timeType = 'datetime'
+        mapped.startAt = p.dueAt
+      } else {
+        mapped.timeType = 'none'
+      }
+      mapped.endAt = null
+    }
+    if ('onHome' in p) mapped.onHome = !!p.onHome
+    if ('tagIds' in p) mapped.tagIds = p.tagIds
+    if ('estimatedHours' in p) mapped.estimatedHours = p.estimatedHours
+    if ('status' in p) {
+      const done = p.status === 'done'
+      t.completed = done
+      t.completedAt = done ? now() : null
+    }
+    patch(t, mapped, TODO_PATCH_KEYS)
     scheduleSave()
-    return sub
+    return t
   }
 
   function deleteSubTask(id) {
-    state.projectSubTasks = state.projectSubTasks.filter((s) => s.id !== id)
-    scheduleSave()
+    deleteTodo(id)
   }
 
   function cycleSubTaskStatus(id) {
-    const sub = state.projectSubTasks.find((x) => x.id === id)
-    if (!sub) return
-    const seq = { todo: 'doing', doing: 'done', done: 'todo' }
-    sub.status = seq[sub.status] || 'todo'
-    if (sub.status === 'done') sub.completedAt = now()
-    else sub.completedAt = null
-    scheduleSave()
+    toggleTodo(id)
   }
 
   function setSubTaskOnHome(id, onHome) {
-    const sub = state.projectSubTasks.find((x) => x.id === id)
-    if (!sub) return
-    sub.onHome = !!onHome
+    const t = state.todos.find((x) => x.id === id)
+    if (!t) return
+    t.onHome = !!onHome
     scheduleSave()
   }
 
@@ -560,6 +599,7 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     } else {
       await persistNow()
     }
+    if (migrateLegacySubTasks()) await persistNow()
     applyTheme(state.settings.theme)
     state.ready = true
   }
@@ -567,6 +607,7 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
   async function reload() {
     const data = await dbImpl.load()
     if (data) Object.assign(state, normalizeData(data))
+    if (migrateLegacySubTasks()) await persistNow()
     applyTheme(state.settings.theme)
   }
 
@@ -587,6 +628,9 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     const d = normalizeData(raw)
     await dbImpl.backupCurrent()
     Object.assign(state, d)
+    if (migrateLegacySubTasks()) {
+      /* 迁移旧备份中的项目子任务为普通待办 */
+    }
     applyTheme(state.settings.theme)
     await persistNow()
   }
@@ -622,6 +666,7 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     deleteSubTask,
     cycleSubTaskStatus,
     setSubTaskOnHome,
+    migrateLegacySubTasks,
     addCheckin,
     updateCheckin,
     deleteCheckin,

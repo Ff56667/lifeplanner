@@ -45,11 +45,11 @@
     </section>
 
     <section class="card group-card">
-      <h3 class="group-title">项目子任务（{{ entities.subTasks.length }}）</h3>
+      <h3 class="group-title">项目任务（{{ entities.subTasks.length }}）</h3>
       <div v-if="entities.subTasks.length" class="group-list">
         <button v-for="s in entities.subTasks" :key="s.id" type="button" class="row item" @click="router.push(`/projects/${s.projectId}`)">
-          <span class="dot" :class="'st-' + s.status" />
-          <span class="item-title" :class="{ done: s.status === 'done' }">{{ subLabel(s) }}</span>
+          <span class="dot" :class="{ done: s.completed }" />
+          <span class="item-title" :class="{ done: s.completed }">{{ subLabel(s) }}</span>
           <Icon name="chevronRight" :size="15" class="go-icon" />
         </button>
       </div>
@@ -90,7 +90,8 @@ const totalCount = computed(() => entities.value.todos.length + entities.value.p
 
 function subLabel(s) {
   const p = store.state.projects.find((x) => x.id === s.projectId)
-  return p ? `${p.name} · ${s.name}` : s.name
+  const name = s.title || s.name
+  return p ? `${p.name} · ${name}` : name
 }
 
 async function doDelete() {

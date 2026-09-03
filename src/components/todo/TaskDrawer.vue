@@ -14,6 +14,10 @@
             <dd>{{ parentTodo.title }}</dd>
           </div>
         </template>
+        <div v-if="projectOf" class="meta-row">
+          <dt>所属项目</dt>
+          <dd>{{ projectOf.name }}</dd>
+        </div>
         <div v-if="timeText" class="meta-row">
           <dt>时间</dt>
           <dd>{{ timeText }}</dd>
@@ -78,7 +82,7 @@
 <script setup>
 import { computed } from 'vue'
 import { store } from '../../store.js'
-import { todoChildren, todoOverdue, subtreeStats, sessionsOfTarget } from '../../selectors.js'
+import { todoChildren, todoOverdue, subtreeStats } from '../../selectors.js'
 import { todoTimeText, recurText } from '../../format.js'
 import { fmtDateTime, fmtDurationMin } from '../../utils/date.js'
 import { askConfirm, showToast } from '../../ui.js'
@@ -95,6 +99,7 @@ const emit = defineEmits(['close', 'edit', 'focus', 'add-sub'])
 
 const todo = computed(() => store.state.todos.find((t) => t.id === props.todoId) || null)
 const parentTodo = computed(() => (todo.value && todo.value.parentId ? store.state.todos.find((t) => t.id === todo.value.parentId) || null : null))
+const projectOf = computed(() => (todo.value && todo.value.projectId ? store.state.projects.find((p) => p.id === todo.value.projectId) || null : null))
 const children = computed(() => (todo.value ? todoChildren(store.state.todos, todo.value.id) : []))
 const stats = computed(() => (todo.value ? subtreeStats(store.state.todos, todo.value.id) : { done: 0 }))
 const doneCount = computed(() => stats.value.done)
@@ -102,7 +107,13 @@ const timeText = computed(() => (todo.value ? todoTimeText(todo.value) : ''))
 const recurrenceText = computed(() => (todo.value ? recurText(todo.value.recurrence) : ''))
 const note = computed(() => (todo.value ? todo.value.note : ''))
 const isOverdue = computed(() => (todo.value ? todoOverdue(todo.value, Date.now()) : false))
-const sessions = computed(() => (todo.value ? sessionsOfTarget(store.state.sessions, 'todo', todo.value.id) : []))
+const sessions = computed(() =>
+  todo.value
+    ? store.state.sessions
+        .filter((s) => s.targetId === todo.value.id && (s.targetType === 'todo' || s.targetType === 'projectSub'))
+        .sort((a, b) => b.startAt - a.startAt)
+    : []
+)
 const statusText = computed(() => (todo.value ? (todo.value.completed ? '已完成' : '未完成') : ''))
 const statusClass = computed(() => (todo.value && todo.value.completed ? 'done' : 'open'))
 const priorityLabelText = computed(() => ({ high: '高优先级', medium: '中优先级', low: '低优先级' }[todo.value && todo.value.priority] || ''))

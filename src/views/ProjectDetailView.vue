@@ -12,7 +12,7 @@
           <p v-if="project.desc" class="p-desc">{{ project.desc }}</p>
         </div>
         <div class="row gap6 actions">
-          <button type="button" class="btn btn-outline btn-sm" @click="openEdit">
+          <button type="button" class="btn btn-outline btn-sm" @click="openEditProject">
             <Icon name="edit" :size="13" /> 编辑
           </button>
           <button v-if="stats.allDone && !project.completed" type="button" class="btn btn-primary btn-sm" @click="doArchive">
@@ -43,105 +43,106 @@
     <div class="toolbar card">
       <div class="row-between wrap gap8">
         <SegControl :model-value="viewMode" :options="viewOptions" @update:model-value="viewMode = $event" />
-        <button type="button" class="btn btn-primary btn-sm" @click="openAddSub">
-          <Icon name="plus" :size="15" /> 新建子任务
+        <button type="button" class="btn btn-primary btn-sm" @click="openAddTask">
+          <Icon name="plus" :size="15" /> 新建任务
         </button>
       </div>
       <div class="row gap8 filter-row">
         <select v-model="statusFilter" class="select select-sm">
           <option value="all">全部状态</option>
-          <option value="todo">未开始</option>
-          <option value="doing">进行中</option>
+          <option value="open">未完成</option>
           <option value="done">已完成</option>
         </select>
         <select v-model="tagFilter" class="select select-sm">
           <option value="">全部标签</option>
           <option v-for="tg in store.state.tags" :key="tg.id" :value="tg.id">{{ tg.name }}</option>
         </select>
-        <span class="muted count">{{ filteredSubs.length }} 个子任务</span>
+        <span class="muted count">{{ filteredTasks.length }} 个任务</span>
       </div>
     </div>
 
-    <EmptyState v-if="!store.state.projectSubTasks.some((s) => s.projectId === project.id)" icon="layers" text="还没有子任务" hint="把项目拆成最小可执行单元，一格一个">
-      <button type="button" class="btn btn-primary" style="margin-top: 14px" @click="openAddSub">
-        <Icon name="plus" :size="16" /> 添加第一个子任务
+    <EmptyState v-if="!projectSubTasks(store.state, project.id).length" icon="layers" text="还没有任务" hint="在项目里添加任务，与普通待办一样可勾选完成、设时间、再拆子任务">
+      <button type="button" class="btn btn-primary" style="margin-top: 14px" @click="openAddTask">
+        <Icon name="plus" :size="16" /> 添加第一个任务
       </button>
     </EmptyState>
-    <EmptyState v-else-if="!filteredSubs.length" icon="search" text="没有匹配的子任务" hint="调整筛选条件试试" />
+    <EmptyState v-else-if="!filteredTasks.length" icon="search" text="没有匹配的任务" hint="调整筛选条件试试" />
 
     <div v-if="viewMode === 'grid'" class="grid">
       <button
-        v-for="s in filteredSubs"
-        :key="s.id"
+        v-for="t in filteredTasks"
+        :key="t.id"
         type="button"
         class="sub-cell card"
-        :class="'st-' + s.status"
-        @click="openSub(s.id)"
+        :class="{ done: t.completed }"
+        @click="openTaskDrawer(t)"
       >
-        <span class="status-bar" />
+        <span class="status-bar" :class="t.completed ? 's-done' : 's-open'" />
+        <span v-if="t.priority" class="pri-bar2" :class="'pri-' + t.priority" />
         <div class="row-between">
-          <span class="status-text">{{ statusText(s.status) }}</span>
+          <span class="status-text" :class="{ done: t.completed }">{{ t.completed ? '已完成' : '未完成' }}</span>
           <button
             type="button"
-            class="mini cycle-btn"
-            :title="'点击切换：' + nextStatusText(s.status)"
-            @click.stop="store.cycleSubTaskStatus(s.id)"
+            class="check"
+            :class="{ on: t.completed }"
+            :aria-label="t.completed ? '标记未完成' : '标记完成'"
+            @click.stop="store.toggleTodo(t.id)"
           >
-            <Icon name="refresh" :size="12" />
+            <Icon v-if="t.completed" name="check" :size="12" />
           </button>
         </div>
-        <div class="cell-name" :class="{ done: s.status === 'done' }">{{ s.name }}</div>
+        <div class="cell-name" :class="{ done: t.completed }">{{ t.title }}</div>
         <div class="row gap6 cell-meta">
-          <span v-if="s.dueAt" class="due-mini" :class="{ late: isSubLate(s) }">{{ fmtDateTime(s.dueAt) }}</span>
+          <span v-if="tText(t)" class="due-mini">{{ tText(t) }}</span>
+          <span v-if="tLate(t)" class="due-mini late">已逾期</span>
+          <span v-if="project.progressMode === 'hours' && t.estimatedHours" class="due-mini">约 {{ t.estimatedHours }}{{ project.workloadUnit }}</span>
         </div>
         <div class="row-between cell-foot">
           <div class="row gap4 wrap">
-            <TagChips :tag-ids="s.tagIds" />
+            <TagChips :tag-ids="t.tagIds" />
           </div>
-          <div class="row gap4">
-            <span
-              class="pin-mini"
-              :class="{ on: s.onHome }"
-              :title="s.onHome ? '已展示在首页' : '展示在首页'"
-              @click.stop="store.setSubTaskOnHome(s.id, !s.onHome)"
-            >
-              <Icon name="pin" :size="13" />
-            </span>
-            <span class="focus-mini" title="开始专注" @click.stop="focusSub(s)">
-              <Icon name="clock" :size="13" />
-            </span>
-          </div>
+          <span class="focus-mini" title="开始专注" @click.stop="startFocus(t)">
+            <Icon name="clock" :size="13" />
+          </span>
         </div>
       </button>
     </div>
 
     <div v-else class="list card">
-      <div v-for="s in filteredSubs" :key="s.id" class="list-row" :class="'st-' + s.status" @click="openSub(s.id)">
-        <button type="button" class="check" :class="{ on: s.status === 'done' }" @click.stop="store.cycleSubTaskStatus(s.id)">
-          <Icon v-if="s.status === 'done'" name="check" :size="12" />
+      <div v-for="t in filteredTasks" :key="t.id" class="list-row" :class="{ done: t.completed }" @click="openTaskDrawer(t)">
+        <button type="button" class="check" :class="{ on: t.completed }" @click.stop="store.toggleTodo(t.id)">
+          <Icon v-if="t.completed" name="check" :size="12" />
         </button>
         <div class="row gap6 list-main">
-          <span class="status-dot" />
-          <span class="list-name" :class="{ done: s.status === 'done' }">{{ s.name }}</span>
-          <span v-if="s.dueAt" class="due-mini" :class="{ late: isSubLate(s) }">{{ fmtDateTime(s.dueAt) }}</span>
-          <TagChips :tag-ids="s.tagIds" />
+          <span class="list-name" :class="{ done: t.completed }">{{ t.title }}</span>
+          <span v-if="t.priority" class="pri-bar2" :class="'pri-' + t.priority" />
+          <span v-if="tText(t)" class="due-mini">{{ tText(t) }}</span>
+          <TagChips :tag-ids="t.tagIds" />
         </div>
-        <div class="row gap6">
-          <span class="pin-mini" :class="{ on: s.onHome }" @click.stop="store.setSubTaskOnHome(s.id, !s.onHome)">
-            <Icon name="pin" :size="14" />
-          </span>
-          <span class="focus-mini" @click.stop="focusSub(s)">
-            <Icon name="clock" :size="14" />
-          </span>
-        </div>
+        <span class="focus-mini" title="开始专注" @click.stop="startFocus(t)">
+          <Icon name="clock" :size="14" />
+        </span>
       </div>
     </div>
 
-    <BaseModal :open="editOpen" :title="formProject ? '编辑项目' : '新建项目'" @close="editOpen = false">
-      <ProjectFormModal v-if="editOpen" :project="formProject" @close="editOpen = false" @saved="editOpen = false" />
+    <BaseModal :open="editOpen" :title="formProject ? '编辑项目' : '新建任务'" @close="editOpen = false">
+      <template v-if="formProject">
+        <ProjectFormModal :project="formProject" @close="editOpen = false" @saved="editOpen = false" />
+      </template>
+      <template v-else>
+        <TodoFormModal
+          v-if="editOpen"
+          :project="project"
+          :todo="formTodo"
+          :default-parent-id="formParentId"
+          :preset-time="formPreset"
+          @close="editOpen = false"
+          @saved="editOpen = false"
+        />
+      </template>
     </BaseModal>
 
-    <SubTaskDrawer :open="subId != null" :sub-id="subId" @close="subId = null" />
+    <TaskDrawer :open="taskDrawerId != null" :todo-id="taskDrawerId" @close="taskDrawerId = null" @edit="openEditTask" @focus="startFocus" @add-sub="openAddSub" />
   </div>
 
   <EmptyState v-else icon="briefcase" text="项目不存在或已删除" hint="返回项目列表看看">
@@ -153,9 +154,17 @@
 import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { store } from '../store.js'
-import { projectSubTasks, projectStats, projectById, subTaskOverdue, projectOverdue, projectProgressText } from '../selectors.js'
+import {
+  projectSubTasks,
+  projectStats,
+  projectById,
+  projectOverdue,
+  projectProgressText,
+  todoOverdue,
+  tagsOf,
+} from '../selectors.js'
 import { fmtDateTime } from '../utils/date.js'
-import { deadlineText } from '../format.js'
+import { todoTimeText, deadlineText } from '../format.js'
 import { askConfirm, showToast } from '../ui.js'
 import Icon from '../components/ui/Icon.vue'
 import SegControl from '../components/ui/SegControl.vue'
@@ -164,7 +173,8 @@ import EmptyState from '../components/ui/EmptyState.vue'
 import BaseModal from '../components/ui/BaseModal.vue'
 import TagChips from '../components/ui/TagChips.vue'
 import ProjectFormModal from '../components/project/ProjectFormModal.vue'
-import SubTaskDrawer from '../components/project/SubTaskDrawer.vue'
+import TodoFormModal from '../components/todo/TodoFormModal.vue'
+import TaskDrawer from '../components/todo/TaskDrawer.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -179,56 +189,71 @@ const statusFilter = ref('all')
 const tagFilter = ref('')
 const editOpen = ref(false)
 const formProject = ref(null)
-const subId = ref(null)
+const formTodo = ref(null)
+const formParentId = ref(null)
+const formPreset = ref(null)
+const taskDrawerId = ref(null)
 
 const viewOptions = [
   { label: '网格', value: 'grid' },
   { label: '列表', value: 'list' },
 ]
 
-const filteredSubs = computed(() => {
+const filteredTasks = computed(() => {
   if (!project.value) return []
   let list = projectSubTasks(store.state, project.value.id)
-  if (statusFilter.value !== 'all') list = list.filter((s) => s.status === statusFilter.value)
-  if (tagFilter.value) list = list.filter((s) => (s.tagIds || []).includes(tagFilter.value))
+  if (statusFilter.value === 'open') list = list.filter((t) => !t.completed)
+  if (statusFilter.value === 'done') list = list.filter((t) => t.completed)
+  if (tagFilter.value) list = list.filter((t) => (t.tagIds || []).includes(tagFilter.value))
   return list
 })
 
-const STATUS_TEXT = { todo: '未开始', doing: '进行中', done: '已完成' }
-const NEXT_TEXT = { todo: '进行中', doing: '已完成', done: '未开始' }
-
-function statusText(s) {
-  return STATUS_TEXT[s] || s
+function tText(t) {
+  return todoTimeText(t)
 }
 
-function nextStatusText(s) {
-  return NEXT_TEXT[s] || ''
+function tLate(t) {
+  return todoOverdue(t, Date.now())
 }
 
-function isSubLate(s) {
-  return subTaskOverdue(s, Date.now())
+function openTaskDrawer(t) {
+  taskDrawerId.value = t.id
 }
 
-function openSub(id) {
-  subId.value = id
+function openEditTask(todo) {
+  taskDrawerId.value = null
+  formTodo.value = todo
+  formParentId.value = null
+  formPreset.value = null
+  editOpen.value = true
 }
 
-function focusSub(s) {
-  store.openFocus({ mode: 'pomodoro', targetType: 'projectSub', targetId: s.id })
+function openAddTask() {
+  formTodo.value = null
+  formParentId.value = null
+  formPreset.value = null
+  editOpen.value = true
 }
 
-function openAddSub() {
-  const p = store.addSubTask({ projectId: project.value.id, name: '' })
-  subId.value = p.id
+function openAddSub(parentTodo) {
+  taskDrawerId.value = null
+  formTodo.value = null
+  formParentId.value = parentTodo.id
+  formPreset.value = null
+  editOpen.value = true
 }
 
-function openEdit() {
+function openEditProject() {
   formProject.value = project.value
   editOpen.value = true
 }
 
+function startFocus(t) {
+  store.openFocus({ mode: 'pomodoro', targetType: 'todo', targetId: t.id })
+}
+
 async function doArchive() {
-  const ok = await askConfirm({ title: '归档项目', message: `「${project.value.name}」的全部子任务已完成，归档该项目？` })
+  const ok = await askConfirm({ title: '归档项目', message: `「${project.value.name}」的全部任务已完成，归档该项目？` })
   if (!ok) return
   store.archiveProject(project.value.id)
   showToast('项目已归档')
@@ -244,7 +269,7 @@ async function doDelete() {
   const ok = await askConfirm({
     title: '删除项目',
     message: `确定删除「${project.value.name}」吗？`,
-    detail: n ? `将同时删除 ${n} 个子任务及它们的专注记录关联。` : '此操作不可恢复。',
+    detail: n ? `将同时删除 ${n} 个任务及其子任务。` : '此操作不可恢复。',
     danger: true,
     okText: '删除',
   })
@@ -405,16 +430,34 @@ async function doDelete() {
   width: 4px;
 }
 
-.st-todo .status-bar {
-  background: var(--text-dim);
-}
-
-.st-doing .status-bar {
+.status-bar.s-open {
   background: var(--primary-deep);
 }
 
-.st-done .status-bar {
+.status-bar.s-done {
   background: var(--success);
+}
+
+.pri-bar2 {
+  position: absolute;
+  left: 5px;
+  top: 10px;
+  width: 4px;
+  bottom: auto;
+  height: 22px;
+  border-radius: 3px;
+}
+
+.pri-bar2.pri-high {
+  background: #ef4444;
+}
+
+.pri-bar2.pri-medium {
+  background: #eab308;
+}
+
+.pri-bar2.pri-low {
+  background: #3b82f6;
 }
 
 .status-text {
@@ -423,22 +466,27 @@ async function doDelete() {
   font-weight: 700;
 }
 
-.st-doing .status-text {
-  color: var(--primary-deep);
-}
-
-.st-done .status-text {
+.status-text.done {
   color: var(--success);
 }
 
-.mini {
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
-  color: var(--text-dim);
+.check {
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  background: var(--card);
+  color: transparent;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: none;
+}
+
+.check.on {
+  background: var(--success);
+  border-color: var(--success);
+  color: #fff;
 }
 
 .cell-name {
@@ -475,25 +523,16 @@ async function doDelete() {
   padding-top: 7px;
 }
 
-.pin-mini,
-.focus-mini {
-  color: var(--text-dim);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-}
-
-.pin-mini.on {
-  color: var(--accent-deep);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-}
-
 .focus-mini {
   color: var(--accent-deep);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  flex: none;
 }
 
 .list {
@@ -513,45 +552,10 @@ async function doDelete() {
   border-bottom: none;
 }
 
-.check {
-  width: 21px;
-  height: 21px;
-  border-radius: 50%;
-  border: 2px solid var(--line);
-  background: var(--card);
-  color: transparent;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-}
-
-.check.on {
-  background: var(--success);
-  border-color: var(--success);
-  color: #fff;
-}
-
 .list-main {
   flex: 1;
   min-width: 0;
   flex-wrap: wrap;
-}
-
-.status-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--text-dim);
-  flex: none;
-}
-
-.st-doing .status-dot {
-  background: var(--primary-deep);
-}
-
-.st-done .status-dot {
-  background: var(--success);
 }
 
 .list-name {

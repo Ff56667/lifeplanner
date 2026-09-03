@@ -140,20 +140,25 @@ export function dueSoonItems(state, nowTs = Date.now(), windowMs = 48 * 3600000)
 // ---------- 项目 ----------
 
 export function projectSubTasks(state, projectId) {
-  return state.projectSubTasks.filter((s) => s.projectId === projectId).sort((a, b) => (a.order || 0) - (b.order || 0))
+  // 统一模型：项目任务 = 挂在项目下的普通待办（项目内顶层任务）
+  return state.todos.filter((t) => t.projectId === projectId && !t.parentId).sort((a, b) => (a.order || 0) - (b.order || 0))
+}
+
+export function projectTodos(state, projectId) {
+  return state.todos.filter((t) => t.projectId === projectId)
 }
 
 export function projectStats(state, projectId) {
-  const subs = projectSubTasks(state, projectId)
-  const doneList = subs.filter((s) => s.status === 'done')
-  const done = doneList.length
-  const total = subs.length
-  const allDone = total > 0 && done === total
   const proj = projectById(state, projectId)
+  const projectTodosList = projectTodos(state, projectId)
+  const doneList = projectTodosList.filter((t) => t.completed)
+  const done = doneList.length
+  const total = projectTodosList.length
+  const allDone = total > 0 && done === total
   const mode = proj && proj.progressMode === 'hours' ? 'hours' : 'count'
   if (mode === 'hours') {
     const totalWork = Math.max(0, Number(proj.totalWorkload) || 0)
-    const doneWork = doneList.reduce((a, s) => a + (Number(s.estimatedHours) || 0), 0)
+    const doneWork = doneList.reduce((a, t) => a + (Number(t.estimatedHours) || 0), 0)
     const pct =
       totalWork > 0
         ? Math.min(100, Math.round((doneWork / totalWork) * 100))
@@ -186,14 +191,13 @@ export function archivedProjects(state) {
 }
 
 export function onHomeSubTasks(state) {
+  // 兼容保留：项目任务可直接出现在首页；普通任务无 projectId 不计入
   const active = new Set(activeProjects(state).map((p) => p.id))
-  return state.projectSubTasks
-    .filter((s) => s.onHome && s.status !== 'done' && active.has(s.projectId))
-    .sort((a, b) => (a.dueAt || 0) - (b.dueAt || 0))
+  return state.todos.filter((t) => t.projectId && t.onHome && !t.completed && active.has(t.projectId)).sort((a, b) => (a.startAt || 0) - (b.startAt || 0))
 }
 
 export function subTaskOverdue(s, nowTs = Date.now()) {
-  return s.status !== 'done' && s.dueAt != null && s.dueAt < nowTs
+  return todoOverdue(s, nowTs)
 }
 
 export function projectOverdue(p, nowTs = Date.now()) {
@@ -374,6 +378,13 @@ export function calendarItems(state, startTs, endTsExclusive) {
       items.push({ kind: 'session', id: se.id, ts: se.startAt, endTs: se.endAt || se.startAt, ref: 'session', session: se })
     }
   }
+  // 附带项目名，便于日历上展示归属
+  for (const it of items) {
+    if (it.todo && it.todo.projectId) {
+      const p = state.projects.find((x) => x.id === it.todo.projectId)
+      if (p) it.pName = p.name
+    }
+  }
   return items.sort((a, b) => a.ts - b.ts)
 }
 
@@ -387,18 +398,18 @@ export function tagCounts(state) {
       for (const id of it.tagIds || []) if (c[id]) c[id][key] += 1
     }
   }
-  bump(state.todos, 'todo')
+  bump(state.todos.filter((t) => !t.projectId), 'todo')
   bump(state.projects, 'project')
-  bump(state.projectSubTasks, 'sub')
+  bump(state.todos.filter((t) => t.projectId), 'sub')
   return c
 }
 
 export function tagEntities(state, tagId) {
   const has = (it) => (it.tagIds || []).includes(tagId)
   return {
-    todos: state.todos.filter(has),
+    todos: state.todos.filter((t) => has(t) && !t.projectId),
     projects: state.projects.filter(has),
-    subTasks: state.projectSubTasks.filter(has),
+    subTasks: state.todos.filter((t) => has(t) && !!t.projectId),
   }
 }
 

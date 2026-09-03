@@ -38,25 +38,24 @@ function mountHome() {
 }
 
 describe('首页摘要', () => {
-  it('展示今日任务与项目子任务，勾选子任务同步项目状态', async () => {
+  it('展示今日任务与项目任务（项目任务=普通待办，勾选回写项目）', async () => {
     const d = startOfDayTs(Date.now())
     store.addTodo({ title: '今天要办的事', timeType: 'datetime', startAt: d + 10 * 3600000 })
     const p = store.addProject({ name: '大项目' })
-    store.addSubTask({ projectId: p.id, name: '钉在首页的子任务', onHome: true, status: 'doing' })
+    const sub = store.addSubTask({ projectId: p.id, name: '钉在首页的子任务', dueAt: d + 11 * 3600000 })
     const { w } = mountHome()
     await nextTick()
     expect(w.text()).toContain('今天要办的事')
     expect(w.text()).toContain('钉在首页的子任务')
-    expect(w.text()).toContain('项目')
-    // 找到该子任务行的勾选按钮（第二个 check）
-    const checks = w.findAll('.h-row .check')
-    const subCheck = checks.find((c, i) => i === checks.length - 1)
-    await subCheck.trigger('click')
+    expect(w.text()).toContain('大项目')
+    // 找到该项目任务行的勾选并点击
+    const subRow = w.findAll('.h-row').find((r) => r.text().includes('钉在首页的子任务'))
+    await subRow.find('.check').trigger('click')
     await nextTick()
-    const sub = store.state.projectSubTasks.find((s) => s.name === '钉在首页的子任务')
-    expect(sub.status).toBe('done')
-    // 已完成的子任务不再出现在首页今日列表
-    expect(w.text()).not.toContain('钉在首页的子任务')
+    const todo = store.state.todos.find((x) => x.id === sub.id)
+    expect(todo.completed).toBe(true)
+    expect(todo.completedAt).not.toBeNull()
+    expect(subRow.find('.h-row-title').classes()).toContain('done')
     w.unmount()
   })
 
@@ -98,9 +97,9 @@ describe('首页摘要', () => {
     }
   })
 
-  it('项目子任务以独立任务行显示并标注归属项目，可跳转项目', async () => {
+  it('项目任务以独立待办行显示并标注归属项目，可跳转项目', async () => {
     const p = store.addProject({ name: '暑期课程' })
-    store.addSubTask({ projectId: p.id, name: '写作业', onHome: true, status: 'todo' })
+    store.addSubTask({ projectId: p.id, name: '写作业', dueAt: startOfDayTs(Date.now()) + 12 * 3600000 })
     const { w, router } = mountHome()
     await nextTick()
     const tag = w.find('.proj-tag')
@@ -153,7 +152,6 @@ describe('首页摘要', () => {
     const p = store.addProject({ name: '学习项目' })
     const s1 = store.addSubTask({ projectId: p.id, name: 'a' })
     const s2 = store.addSubTask({ projectId: p.id, name: 'b' })
-    store.cycleSubTaskStatus(s1.id)
     store.cycleSubTaskStatus(s1.id)
     const { w } = mountHome()
     await nextTick()

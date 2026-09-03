@@ -160,9 +160,21 @@ describe('TodoFormModal 新建/编辑', () => {
     const w = mount(TodoFormModal, { props: { defaultParentId: parent.id } })
     await w.find('input.input').setValue('子任务一')
     const select = w.find('select')
-    expect(select.element.value).toBe(parent.id)
+    expect(select.element.value).toBe('t:' + parent.id)
     await w.find('.btn-primary').trigger('click')
     expect(store.state.todos[1].parentId).toBe(parent.id)
+  })
+
+  it('归属下拉可选“项目”作为项目任务', async () => {
+    const p = store.addProject({ name: '某项目' })
+    const w = mount(TodoFormModal)
+    await w.find('input.input').setValue('项目里的任务')
+    const select = w.find('select')
+    await select.setValue('p:' + p.id)
+    await w.find('.btn-primary').trigger('click')
+    const t = store.state.todos[0]
+    expect(t.projectId).toBe(p.id)
+    expect(t.parentId).toBeNull()
   })
 
   it('编辑模式回显并保存修改', async () => {
@@ -327,6 +339,18 @@ describe('TodosView 列表与筛选', () => {
     await rows[0].trigger('drop', { dataTransfer: dt })
     await nextTick()
     expect(w.findAll('.title')[0].text()).toBe('任务B')
+    w.unmount()
+  })
+
+  it('待办列表直接展示项目任务（与普通任务混排）', async () => {
+    const p = store.addProject({ name: '学习项目X' })
+    store.addSubTask({ projectId: p.id, name: '项目里的任务', dueAt: Date.now() + 3600000 })
+    store.addTodo({ title: '普通任务' })
+    const w = mountView()
+    await nextTick()
+    expect(w.text()).toContain('项目里的任务')
+    expect(w.text()).toContain('普通任务')
+    expect(w.find('.proj-mini').text()).toBe('学习项目X')
     w.unmount()
   })
 

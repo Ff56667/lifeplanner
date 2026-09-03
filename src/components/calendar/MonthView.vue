@@ -23,7 +23,7 @@
             @click.stop="$emit('item-click', it.todo)"
           >
             <i class="dot" />
-            <span class="txt">{{ it.todo.title }}</span>
+            <span class="txt">{{ itemTitle(it) }}</span>
           </button>
           <div v-if="sessionText(day)" class="cell-item focus-text">
             <Icon name="clock" :size="10" />
@@ -78,6 +78,10 @@ function sessionText(day) {
   if (!list.length) return ''
   const total = list.reduce((a, s) => a + (s.session.durationMin || 0), 0)
   return `${list.length} 次 · ${total} 分钟`
+}
+
+function itemTitle(it) {
+  return it.todo && it.pName ? `${it.pName} · ${it.todo.title}` : it.todo ? it.todo.title : ''
 }
 
 function firstTagColor(todo) {

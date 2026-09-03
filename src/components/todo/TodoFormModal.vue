@@ -5,13 +5,16 @@
       <input v-model="form.title" class="input" placeholder="要做什么？" autofocus @keyup.enter="save" />
     </div>
 
-    <div v-if="!editing" class="field">
+    <div v-if="project" class="field">
+      <span class="field-label">所属项目</span>
+      <div class="proj-fixed">{{ project.name }}</div>
+    </div>
+    <div v-else-if="!editing" class="field">
       <span class="field-label">归属</span>
-      <select v-model="form.parentId" class="select">
-        <option :value="null">作为主任务</option>
-        <option v-for="opt in parentOptions" :key="opt.id" :value="opt.id">
-          {{ opt.prefix }}{{ opt.title }}
-        </option>
+      <select v-model="form.parentChoice" class="select">
+        <option value="none">作为主任务</option>
+        <option v-for="p in store.state.projects" :key="'p' + p.id" :value="'p:' + p.id">项目：{{ p.name }}</option>
+        <option v-for="opt in parentOptions" :key="'t' + opt.id" :value="'t:' + opt.id">{{ opt.prefix }}{{ opt.title }}</option>
       </select>
     </div>
 
@@ -70,6 +73,7 @@ const props = defineProps({
   todo: { type: Object, default: null },
   defaultParentId: { type: String, default: null },
   presetTime: { type: Object, default: null },
+  project: { type: Object, default: null },
 })
 
 const emit = defineEmits(['close', 'saved'])
@@ -81,7 +85,7 @@ function initForm() {
   return {
     title: props.todo ? props.todo.title : '',
     note: props.todo ? props.todo.note : '',
-    parentId: props.todo ? props.todo.parentId : props.defaultParentId,
+    parentChoice: props.defaultParentId ? 't:' + props.defaultParentId : 'none',
     tagIds: props.todo ? [...(props.todo.tagIds || [])] : [],
     recurrence: props.todo ? props.todo.recurrence : null,
     priority: props.todo ? props.todo.priority || 'none' : 'none',
@@ -154,6 +158,15 @@ function save() {
     err.value = '请选择日期时间'
     return
   }
+  let parentId = null
+  let projectId = null
+  if (props.project) {
+    projectId = props.project.id
+  } else {
+    const pc = form.value.parentChoice || 'none'
+    if (pc.startsWith('p:')) projectId = pc.slice(2)
+    else if (pc.startsWith('t:')) parentId = pc.slice(2)
+  }
   const payload = {
     title,
     note: form.value.note,
@@ -168,7 +181,7 @@ function save() {
     store.updateTodo(props.todo.id, payload)
     showToast('已保存')
   } else {
-    store.addTodo({ ...payload, parentId: form.value.parentId })
+    store.addTodo({ ...payload, parentId, projectId })
     showToast('已添加')
   }
   emit('saved')
@@ -196,6 +209,14 @@ function save() {
 .step-input {
   width: 74px;
   padding: 5px 8px;
+}
+
+.proj-fixed {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent-deep);
+  font-weight: 700;
+  border-radius: 10px;
+  padding: 8px 12px;
 }
 
 .form-actions {

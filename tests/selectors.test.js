@@ -13,6 +13,9 @@ function seedTodo(over = {}) {
     endAt: over.endAt ?? null,
     completed: over.completed ?? false,
     completedAt: over.completedAt ?? null,
+    projectId: over.projectId ?? null,
+    estimatedHours: over.estimatedHours ?? 0,
+    onHome: over.onHome ?? false,
     tagIds: over.tagIds || [],
     parentId: over.parentId ?? null,
     order: 0,
@@ -130,14 +133,14 @@ describe('项目派生', () => {
     ;({ store } = makeStore(NOW))
   })
 
-  it('projectStats 按完成任务数量统计', () => {
+  it('projectStats 按完成任务数量统计（项目任务=普通待办）', () => {
     const p = { id: 'p1', name: 'P', completed: false, progressMode: 'count' }
     store._replace({
       projects: [p],
-      projectSubTasks: [
-        { id: 's1', projectId: 'p1', status: 'done', estimatedHours: 4 },
-        { id: 's2', projectId: 'p1', status: 'doing', estimatedHours: 6 },
-        { id: 's3', projectId: 'p1', status: 'todo', estimatedHours: 2 },
+      todos: [
+        seedTodo({ id: 's1', projectId: 'p1', completed: true, estimatedHours: 4 }),
+        seedTodo({ id: 's2', projectId: 'p1', completed: false, estimatedHours: 6 }),
+        seedTodo({ id: 's3', projectId: 'p1', completed: false, estimatedHours: 2 }),
       ],
     })
     const st = sel.projectStats(store.state, 'p1')
@@ -148,14 +151,14 @@ describe('项目派生', () => {
     expect(st.mode).toBe('count')
   })
 
-  it('projectStats 按累计时长统计：已完成子任务时长 ÷ 总工作量', () => {
+  it('projectStats 按累计时长统计：已完成任务时长 ÷ 总工作量', () => {
     const p = { id: 'p1', name: 'P', completed: false, progressMode: 'hours', totalWorkload: 10, workloadUnit: '小时' }
     store._replace({
       projects: [p],
-      projectSubTasks: [
-        { id: 's1', projectId: 'p1', status: 'done', estimatedHours: 4 },
-        { id: 's2', projectId: 'p1', status: 'done', estimatedHours: 1 },
-        { id: 's3', projectId: 'p1', status: 'todo', estimatedHours: 5 },
+      todos: [
+        seedTodo({ id: 's1', projectId: 'p1', completed: true, estimatedHours: 4 }),
+        seedTodo({ id: 's2', projectId: 'p1', completed: true, estimatedHours: 1 }),
+        seedTodo({ id: 's3', projectId: 'p1', completed: false, estimatedHours: 5 }),
       ],
     })
     const st = sel.projectStats(store.state, 'p1')
@@ -164,8 +167,7 @@ describe('项目派生', () => {
     expect(st.totalWork).toBe(10)
     expect(st.pct).toBe(50)
     expect(st.allDone).toBe(false)
-    // 全部完成 → 100%
-    store.state.projectSubTasks[2].status = 'done'
+    store.state.todos.find((x) => x.id === 's3').completed = true
     expect(sel.projectStats(store.state, 'p1').pct).toBe(100)
   })
 
@@ -173,46 +175,45 @@ describe('项目派生', () => {
     const p = { id: 'p1', name: 'P', progressMode: 'hours', totalWorkload: 0 }
     store._replace({
       projects: [p],
-      projectSubTasks: [
-        { id: 's1', projectId: 'p1', status: 'done', estimatedHours: 2 },
-        { id: 's2', projectId: 'p1', status: 'todo', estimatedHours: 8 },
+      todos: [
+        seedTodo({ id: 's1', projectId: 'p1', completed: true, estimatedHours: 2 }),
+        seedTodo({ id: 's2', projectId: 'p1', completed: false, estimatedHours: 8 }),
       ],
     })
     expect(sel.projectStats(store.state, 'p1').pct).toBe(50)
   })
 
   it('projectProgressText 输出两种文案与单位', () => {
-    const p = { id: 'p1', name: 'P', progressMode: 'count', totalWorkload: 0 }
-    store._replace({ projects: [p], projectSubTasks: [{ id: 's1', projectId: 'p1', status: 'done' }, { id: 's2', projectId: 'p1', status: 'todo' }] })
+    store._replace({ projects: [{ id: 'p1', progressMode: 'count' }], todos: [seedTodo({ id: 's1', projectId: 'p1', completed: true }), seedTodo({ id: 's2', projectId: 'p1', completed: false })] })
     expect(sel.projectProgressText(store.state, 'p1')).toBe('1/2 子任务')
     store._replace({
       projects: [{ id: 'p1', progressMode: 'hours', totalWorkload: 10, workloadUnit: '小时' }],
-      projectSubTasks: [{ id: 's1', projectId: 'p1', status: 'done', estimatedHours: 2.5 }, { id: 's2', projectId: 'p1', status: 'todo', estimatedHours: 7.5 }],
+      todos: [seedTodo({ id: 's1', projectId: 'p1', completed: true, estimatedHours: 2.5 }), seedTodo({ id: 's2', projectId: 'p1', completed: false, estimatedHours: 7.5 })],
     })
     expect(sel.projectProgressText(store.state, 'p1')).toBe('2.5/10 小时')
   })
 
-  it('onHomeSubTasks 只含进行中项目里已开启且未完成的子任务', () => {
+  it('onHomeSubTasks 只含进行中项目里已开启且未完成的项目任务', () => {
     store._replace({
       projects: [
         { id: 'act', name: '进行中', completed: false },
         { id: 'done', name: '已归档', completed: true },
       ],
-      projectSubTasks: [
-        { id: 'a', projectId: 'act', onHome: true, status: 'todo' },
-        { id: 'b', projectId: 'act', onHome: true, status: 'done' },
-        { id: 'c', projectId: 'act', onHome: false, status: 'todo' },
-        { id: 'd', projectId: 'done', onHome: true, status: 'todo' },
+      todos: [
+        seedTodo({ id: 'a', projectId: 'act', onHome: true, completed: false }),
+        seedTodo({ id: 'b', projectId: 'act', onHome: true, completed: true }),
+        seedTodo({ id: 'c', projectId: 'act', onHome: false, completed: false }),
+        seedTodo({ id: 'd', projectId: 'done', onHome: true, completed: false }),
       ],
     })
     const list = sel.onHomeSubTasks(store.state)
     expect(list.map((x) => x.id)).toEqual(['a'])
   })
 
-  it('subTaskOverdue', () => {
-    expect(sel.subTaskOverdue({ status: 'todo', dueAt: NOW - 1 }, NOW)).toBe(true)
-    expect(sel.subTaskOverdue({ status: 'done', dueAt: NOW - 1 }, NOW)).toBe(false)
-    expect(sel.subTaskOverdue({ status: 'todo', dueAt: null }, NOW)).toBe(false)
+  it('subTaskOverdue 复用普通待办逾期判定', () => {
+    expect(sel.subTaskOverdue({ timeType: 'datetime', startAt: NOW - 1, completed: false }, NOW)).toBe(true)
+    expect(sel.subTaskOverdue({ timeType: 'datetime', startAt: NOW - 1, completed: true }, NOW)).toBe(false)
+    expect(sel.subTaskOverdue({ timeType: 'none', startAt: null, completed: false }, NOW)).toBe(false)
   })
 })
 
@@ -397,12 +398,24 @@ describe('标签聚合', () => {
     ;({ store } = makeStore(NOW))
   })
 
+  it('项目任务同样被日历聚合并附项目名', () => {
+    const dayStart = startOfDayTs(NOW)
+    const p = { id: 'p9', name: '毕业论文' }
+    store._replace({
+      projects: [p],
+      todos: [seedTodo({ id: 'pt1', projectId: 'p9', timeType: 'datetime', startAt: dayStart + 9 * 3600000 })],
+      sessions: [],
+    })
+    const items = sel.calendarItems(store.state, dayStart, dayStart + DAY_MS)
+    expect(items.some((i) => i.id === 'pt1')).toBe(true)
+    expect(items.find((i) => i.id === 'pt1').pName).toBe('毕业论文')
+  })
+
   it('tagCounts 统计三类关联数', () => {
     store._replace({
       tags: [{ id: 'tg1', name: '重要', color: '#E11D48' }],
-      todos: [seedTodo({ id: 't1', tagIds: ['tg1'] }), seedTodo({ id: 't2', tagIds: ['tg1'] })],
+      todos: [seedTodo({ id: 't1', tagIds: ['tg1'] }), seedTodo({ id: 't2', tagIds: ['tg1'] }), seedTodo({ id: 's1', projectId: 'p1', tagIds: ['tg1'] })],
       projects: [{ id: 'p1', name: 'P', tagIds: ['tg1'] }],
-      projectSubTasks: [{ id: 's1', projectId: 'p1', name: 'S', tagIds: ['tg1'] }],
     })
     const c = sel.tagCounts(store.state)
     expect(c.tg1).toEqual({ todo: 2, project: 1, sub: 1 })
@@ -411,9 +424,8 @@ describe('标签聚合', () => {
   it('tagEntities 分组返回关联实体', () => {
     store._replace({
       tags: [{ id: 'tg1', name: 'x', color: '#000' }],
-      todos: [seedTodo({ id: 't1', tagIds: ['tg1'] }), seedTodo({ id: 't2', tagIds: [] })],
+      todos: [seedTodo({ id: 't1', tagIds: ['tg1'] }), seedTodo({ id: 't2', tagIds: [] }), seedTodo({ id: 's1', projectId: 'p1', tagIds: ['tg1'] })],
       projects: [{ id: 'p1', name: 'P', tagIds: ['tg1'] }],
-      projectSubTasks: [{ id: 's1', projectId: 'p1', tagIds: ['tg1'] }],
     })
     const e = sel.tagEntities(store.state, 'tg1')
     expect(e.todos.map((x) => x.id)).toEqual(['t1'])

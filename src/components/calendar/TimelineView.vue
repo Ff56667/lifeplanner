@@ -24,7 +24,7 @@
             :style="itemBg(it.todo)"
             @click="$emit('item-click', it.todo)"
           >
-            {{ it.todo.title }}
+            {{ itemTitle(it) }}
           </button>
         </div>
         <div
@@ -42,7 +42,7 @@
               :style="{ ...itemBg(it.todo), top: topOf(it, day) + 'px' }"
               @click.stop="$emit('item-click', it.todo)"
             >
-              {{ it.todo.title }}
+              {{ itemTitle(it) }}
             </button>
             <button
               v-else
@@ -132,7 +132,11 @@ function labelOf(it) {
     const mode = it.session.mode === 'pomodoro' ? '番茄' : '自由'
     return `${mode} ${it.session.durationMin || ''}m`
   }
-  return it.todo ? it.todo.title : ''
+  return it.todo ? itemTitle(it) : ''
+}
+
+function itemTitle(it) {
+  return it.todo && it.pName ? `${it.pName} · ${it.todo.title}` : it.todo ? it.todo.title : ''
 }
 
 function firstTagColor(todo) {

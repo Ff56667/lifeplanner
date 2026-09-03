@@ -96,9 +96,10 @@ const title = computed(() => {
     const t = store.state.todos.find((x) => x.id === f.value.targetId)
     return t ? `专注：${t.title}` : '专注任务'
   }
-  if (f.value.targetType === 'projectSub') {
-    const s = store.state.projectSubTasks.find((x) => x.id === f.value.targetId)
-    return s ? `专注：${s.name}` : '专注子任务'
+  if (f.value.targetType === 'projectSub' || f.value.targetType === 'todo') {
+    const t = store.state.todos.find((x) => x.id === f.value.targetId)
+    if (t) return f.value.targetType === 'projectSub' ? `专注：${t.title}（项目任务）` : `专注：${t.title}`
+    return '专注任务'
   }
   return ''
 })

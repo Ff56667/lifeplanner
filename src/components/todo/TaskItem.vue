@@ -22,10 +22,11 @@
           <span class="title" :class="{ done: todo.completed }">{{ todo.title }}</span>
           <button v-if="canOneKeyDone" type="button" class="onekey" @click.stop="oneKeyDone">一键完成</button>
         </div>
-        <div v-if="timeText || isOverdue || subInfo || todo.tagIds.length" class="meta-line">
+        <div v-if="timeText || isOverdue || subInfo || todo.tagIds.length || projName" class="meta-line">
           <span v-if="isOverdue" class="late-text">已逾期</span>
           <span v-else-if="timeText" class="time-badge">{{ timeText }}</span>
           <span v-if="subInfo" class="sub-count">{{ subInfo }}</span>
+          <span v-if="projName" class="proj-mini" title="所属项目">{{ projName }}</span>
           <TagChips :tag-ids="todo.tagIds" />
         </div>
       </div>
@@ -67,6 +68,11 @@ const canOneKeyDone = computed(() => stats.value.allDone && !props.todo.complete
 const subInfo = computed(() => (stats.value.total ? `${stats.value.done}/${stats.value.total}` : ''))
 const timeText = computed(() => todoTimeText(props.todo))
 const isOverdue = computed(() => todoOverdue(props.todo, Date.now()))
+const projName = computed(() => {
+  if (!props.todo.projectId) return ''
+  const p = store.state.projects.find((x) => x.id === props.todo.projectId)
+  return p ? p.name : ''
+})
 
 function oneKeyDone() {
   store.toggleTodo(props.todo.id, true)
@@ -208,6 +214,15 @@ function onDrop(e) {
   font-size: 11.5px;
   color: var(--primary-deep);
   background: color-mix(in srgb, var(--primary) 40%, transparent);
+  border-radius: 6px;
+  padding: 1px 7px;
+}
+
+.proj-mini {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-deep);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
   border-radius: 6px;
   padding: 1px 7px;
 }

@@ -51,12 +51,12 @@
           <button
             v-for="s in projectSubTasks(store.state, p.id)"
             :key="s.id"
-            v-show="s.status !== 'done'"
+            v-show="!s.completed"
             type="button"
             class="picker-item"
-            @click="pick('projectSub', s.id)"
+            @click="pick('todo', s.id)"
           >
-            <span class="picker-name sub-name">{{ p.name }} · {{ s.name }}</span>
+            <span class="picker-name sub-name">{{ p.name }} · {{ s.title || s.name }}</span>
           </button>
         </template>
       </div>
@@ -84,11 +84,11 @@ const targetDesc = computed(() => {
     const t = store.state.todos.find((x) => x.id === f.targetId)
     return t ? t.title : ''
   }
-  if (f.targetType === 'projectSub') {
-    const s = store.state.projectSubTasks.find((x) => x.id === f.targetId)
-    if (!s) return ''
-    const p = store.state.projects.find((x) => x.id === s.projectId)
-    return p ? `${p.name} · ${s.name}` : s.name
+  if (f.targetType === 'projectSub' || f.targetType === 'todo') {
+    const t = store.state.todos.find((x) => x.id === f.targetId)
+    if (!t) return ''
+    const p = t.projectId ? store.state.projects.find((x) => x.id === t.projectId) : null
+    return p ? `${p.name} · ${t.title}` : t.title
   }
   return ''
 })
@@ -107,11 +107,11 @@ function targetNameOf(s) {
     const t = store.state.todos.find((x) => x.id === s.targetId)
     return t ? t.title : '已删除任务'
   }
-  if (s.targetType === 'projectSub') {
-    const sub = store.state.projectSubTasks.find((x) => x.id === s.targetId)
-    if (!sub) return '已删除子任务'
-    const p = store.state.projects.find((x) => x.id === sub.projectId)
-    return p ? `${p.name} · ${sub.name}` : sub.name
+  if (s.targetType === 'projectSub' || s.targetType === 'todo') {
+    const t = store.state.todos.find((x) => x.id === s.targetId)
+    if (!t) return '已删除任务'
+    const p = t.projectId ? store.state.projects.find((x) => x.id === t.projectId) : null
+    return p ? `${p.name} · ${t.title}` : t.title
   }
   return '自由专注'
 }

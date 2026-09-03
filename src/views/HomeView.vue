@@ -33,13 +33,13 @@
             <div class="h-row-main" @click="gotoRow(row)">
               <span class="h-row-title" :class="{ done: row.done }">{{ row.title }}</span>
               <span v-if="row.timeText" class="time-mini muted">{{ row.timeText }}</span>
-              <span v-if="row.kind === 'sub' && row.projectName" class="proj-tag">{{ row.projectName }}</span>
+              <span v-if="row.projectName" class="proj-tag">{{ row.projectName }}</span>
             </div>
             <button
               type="button"
               class="focus-mini"
               title="开始专注"
-              @click.stop="store.openFocus({ mode: 'pomodoro', targetType: row.kind === 'sub' ? 'projectSub' : 'todo', targetId: row.id })"
+              @click.stop="store.openFocus({ mode: 'pomodoro', targetType: 'todo', targetId: row.id })"
             >
               <Icon name="clock" :size="14" />
             </button>
@@ -190,7 +190,6 @@ import { store } from '../store.js'
 import {
   todoActiveOnDay,
   todoActiveInRange,
-  onHomeSubTasks,
   activeProjects,
   projectStats,
   projectOverdue,
@@ -339,51 +338,28 @@ const todayList = computed(() => {
   const hitTodo = (t) => (isDay ? todoActiveOnDay(t, rs) : todoActiveInRange(t, rs, re))
   for (const t of store.state.todos) {
     if (t.parentId || !hitTodo(t)) continue
+    const proj = t.projectId ? store.state.projects.find((x) => x.id === t.projectId) : null
     rows.push({
       key: 'todo' + t.id,
       kind: 'todo',
       id: t.id,
+      projectId: t.projectId || null,
+      projectName: proj ? proj.name : '',
       title: t.title,
       done: t.completed,
       timeText: todoTimeText(t),
       completedAt: t.completedAt,
     })
   }
-  const pushSub = (s) => {
-    const proj = store.state.projects.find((x) => x.id === s.projectId)
-    rows.push({
-      key: 'sub' + s.id,
-      kind: 'sub',
-      id: s.id,
-      projectId: s.projectId,
-      projectName: proj ? proj.name : '',
-      title: s.name,
-      done: false,
-      timeText: s.dueAt ? todoTimeText({ timeType: 'datetime', startAt: s.dueAt }) : '',
-      completedAt: null,
-    })
-  }
-  for (const s of onHomeSubTasks(store.state)) {
-    if (isDay) {
-      pushSub(s)
-    } else if (s.dueAt != null && s.dueAt >= rs && s.dueAt < re) {
-      pushSub(s)
-    }
-  }
   return rows.sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (b.completedAt || 0) - (a.completedAt || 0))
 })
 
 function toggleRow(row) {
-  if (row.kind === 'sub') {
-    const s = store.state.projectSubTasks.find((x) => x.id === row.id)
-    if (s && s.status !== 'done') store.cycleSubTaskStatus(s.id)
-  } else {
-    store.toggleTodo(row.id)
-  }
+  store.toggleTodo(row.id)
 }
 
 function gotoRow(row) {
-  if (row.kind === 'sub' && row.projectId) {
+  if (row.projectId) {
     router.push(`/projects/${row.projectId}`)
   } else {
     router.push('/todos')
