@@ -92,6 +92,16 @@ describe('ReviewCard', () => {
     expect(w.text()).not.toContain('事件：E')
     w.unmount()
   })
+
+  it('周期标记徽章样式（图标色块 + 类型 chip）', () => {
+    const r = { id: 'r2', type: 'week', periodDate: startOfDayTs(Date.now()), fields: {}, createdAt: 1, updatedAt: 2 }
+    const w = mount(ReviewCard, { props: { review: r } })
+    expect(w.find('.mark-icon').exists()).toBe(true)
+    const chip = w.find('.type-chip')
+    expect(chip.text()).toBe('周复盘')
+    expect(chip.attributes('style')).toContain('rgb(124, 58, 237)') // #7C3AED
+    w.unmount()
+  })
 })
 
 describe('ReviewsView', () => {
