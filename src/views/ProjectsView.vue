@@ -16,14 +16,16 @@
             <span class="type-badge" :class="p.type === '工作' ? 'work' : 'study'">{{ p.type }}</span>
             <span v-if="isOverdue(p)" class="late">已逾期</span>
           </div>
-          <h3 class="p-name">{{ p.name }}</h3>
-          <p v-if="p.desc" class="p-desc">{{ p.desc }}</p>
+          <h3 class="p-name" :title="p.name">{{ p.name }}</h3>
+          <p v-if="p.desc" class="p-desc desc-clamp" :title="p.desc">{{ p.desc }}</p>
           <div class="row gap8 meta-row">
             <span class="muted">{{ progressTextOf(p) }}</span>
             <span v-if="p.totalWorkload > 0" class="muted">{{ p.totalWorkload }}{{ p.workloadUnit }}</span>
             <span v-if="p.deadline" class="due" :class="{ soon: isSoon(p) }">{{ deadlineText(p.deadline) }}</span>
           </div>
-          <ProgressBar :value="statsOf(p).pct" />
+          <div class="prog-slot">
+            <ProgressBar :value="statsOf(p).pct" />
+          </div>
           <div class="p-foot row-between">
             <span class="pct">{{ statsOf(p).pct }}%</span>
             <TagChips :tag-ids="p.tagIds" />
@@ -147,6 +149,7 @@ function openCreate() {
   flex-direction: column;
   gap: 7px;
   cursor: pointer;
+  min-width: 0;
   transition: transform 0.1s ease;
 }
 
@@ -186,6 +189,7 @@ function openCreate() {
 .p-name {
   margin: 0;
   font-size: 16px;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -195,14 +199,31 @@ function openCreate() {
   margin: 0;
   font-size: 13px;
   color: var(--text-dim);
+  min-width: 0;
+  word-break: break-word;
+}
+
+.desc-clamp {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
+.prog-slot {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.prog-slot :deep(.progress) {
+  flex: 1 1 60px;
+  min-width: 60px;
+}
+
 .meta-row {
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .due {

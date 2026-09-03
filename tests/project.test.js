@@ -118,6 +118,26 @@ describe('ProjectsView', () => {
     w.unmount()
   })
 
+  it('缩略卡片：超长标题/描述用省略号截断，进度条仍完整渲染', () => {
+    const longName = '超'.repeat(80)
+    const longDesc = '很长的项目描述内容。'.repeat(60)
+    const p = store.addProject({ name: longName, desc: longDesc })
+    store.addSubTask({ projectId: p.id, name: 'a', status: 'done' })
+    store.addSubTask({ projectId: p.id, name: 'b' })
+    const { w } = mountView()
+    const nameEl = w.find('.p-name')
+    const descEl = w.find('.p-desc')
+    // 完整文本保留在 title 提示中（视觉上由 CSS 省略号截断）
+    expect(nameEl.attributes('title')).toBe(longName)
+    expect(descEl.attributes('title')).toBe(longDesc)
+    // 描述位于两行省略容器，进度条与百分比独立完整渲染
+    expect(descEl.classes()).toContain('desc-clamp')
+    expect(w.find('.prog-slot .progress').exists()).toBe(true)
+    expect(w.text()).toContain('50%')
+    expect(w.find('.prog-slot').element).toBeTruthy()
+    w.unmount()
+  })
+
   it('点击卡片跳转详情路由', async () => {
     const p = store.addProject({ name: '点我' })
     const { w, router } = mountView()
