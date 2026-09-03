@@ -2,13 +2,11 @@
   <div class="review-card card">
     <div class="row-between head">
       <div class="row gap10 head-left">
-        <span class="mark-icon" :style="{ background: theme.bg, color: theme.fg }">
-          <Icon :name="theme.icon" :size="17" />
-        </span>
+        <span class="mark-icon" :style="{ background: theme.bg, color: theme.fg }">{{ typeChar }}</span>
         <div>
-          <div class="row gap6">
-            <h3 class="r-title">{{ periodLabelText }}</h3>
-            <span class="type-chip" :style="{ background: theme.bg, color: theme.fg }">{{ typeLabel }}</span>
+          <div class="row gap8 title-line">
+            <span class="type-name" :style="{ color: theme.fg }">{{ typeLabel }}</span>
+            <span class="r-title">{{ rangeText }}</span>
           </div>
           <span class="muted small">{{ updatedText || '本地记录' }}</span>
         </div>
@@ -59,16 +57,17 @@ const FIELDS = [
 ]
 
 const TYPE_THEME = {
-  day: { bg: '#E3F5EE', fg: '#0F766E', icon: 'checkCircle' },
-  week: { bg: '#F1E8FD', fg: '#7C3AED', icon: 'layers' },
-  month: { bg: '#E0F1FE', fg: '#0369A1', icon: 'calendar' },
-  year: { bg: '#FFF0E0', fg: '#C2410C', icon: 'refresh' },
-  five: { bg: '#FCE7F2', fg: '#BE185D', icon: 'flag' },
+  day: { bg: '#E3F5EE', fg: '#0F766E', char: '日' },
+  week: { bg: '#F1E8FD', fg: '#7C3AED', char: '周' },
+  month: { bg: '#E0F1FE', fg: '#0369A1', char: '月' },
+  year: { bg: '#FFF0E0', fg: '#C2410C', char: '年' },
+  five: { bg: '#FCE7F2', fg: '#BE185D', char: '五' },
 }
 
 const theme = computed(() => TYPE_THEME[props.review.type] || TYPE_THEME.day)
-const periodLabelText = computed(() => periodLabel(props.review.type, props.review.periodDate))
+const typeChar = computed(() => theme.value.char)
 const typeLabel = computed(() => PERIOD_TYPE_LABEL[props.review.type] || '')
+const rangeText = computed(() => periodLabel(props.review.type, props.review.periodDate))
 const updatedText = computed(() => (props.review.updatedAt ? `更新于 ${fmtDateTime(props.review.updatedAt)}` : ''))
 
 const summaryPreview = computed(() => {
@@ -94,28 +93,37 @@ const summaryPreview = computed(() => {
 }
 
 .mark-icon {
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: none;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.title-line {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.type-name {
+  font-size: 15.5px;
+  font-weight: 800;
   flex: none;
 }
 
 .r-title {
   margin: 0;
-  font-size: 15.5px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text);
   white-space: nowrap;
-}
-
-.type-chip {
-  font-size: 10.5px;
-  font-weight: 800;
-  padding: 2px 9px;
-  border-radius: 999px;
-  flex: none;
-  letter-spacing: 0.3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .small {
@@ -183,6 +191,5 @@ const summaryPreview = computed(() => {
 .summary-line {
   margin: 0;
   font-size: 13.5px;
-  padding-left: 0;
 }
 </style>

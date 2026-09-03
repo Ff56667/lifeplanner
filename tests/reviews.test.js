@@ -93,13 +93,16 @@ describe('ReviewCard', () => {
     w.unmount()
   })
 
-  it('周期标记徽章样式（图标色块 + 类型 chip）', () => {
+  it('周期标记直白展示（类型名 + 周期范围 + 首字色块）', () => {
     const r = { id: 'r2', type: 'week', periodDate: startOfDayTs(Date.now()), fields: {}, createdAt: 1, updatedAt: 2 }
     const w = mount(ReviewCard, { props: { review: r } })
-    expect(w.find('.mark-icon').exists()).toBe(true)
-    const chip = w.find('.type-chip')
-    expect(chip.text()).toBe('周复盘')
-    expect(chip.attributes('style')).toContain('rgb(124, 58, 237)') // #7C3AED
+    const mark = w.find('.mark-icon')
+    expect(mark.exists()).toBe(true)
+    expect(mark.text()).toBe('周')
+    expect(mark.attributes('style')).toContain('rgb(124, 58, 237)') // #7C3AED
+    const typeName = w.find('.type-name')
+    expect(typeName.text()).toBe('周复盘')
+    expect(w.text()).toContain('~') // 周期范围（周一 ~ 周日）
     w.unmount()
   })
 })
