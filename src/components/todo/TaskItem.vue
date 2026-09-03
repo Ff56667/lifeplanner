@@ -1,6 +1,7 @@
 <template>
   <div class="task-node">
     <div class="task-row" :class="{ done: todo.completed, overdue: isOverdue }" :style="{ paddingLeft: 6 + depth * 16 + 'px' }" draggable="true" @dragstart="onDragStart($event)" @dragover.prevent="onDragOver" @drop.prevent="onDrop($event)">
+      <span v-if="todo.priority" class="pri-bar" :class="'pri-' + todo.priority" />
       <button v-if="hasChildren" type="button" class="mini chev" :aria-label="expanded ? '折叠' : '展开'" @click.stop="expanded = !expanded">
         <Icon :name="expanded ? 'chevronDown' : 'chevronRight'" :size="14" />
       </button>
@@ -114,6 +115,7 @@ function onDrop(e) {
   gap: 6px;
   padding: 9px 10px;
   cursor: pointer;
+  position: relative;
 }
 
 .task-row:hover {
@@ -231,6 +233,27 @@ function onDrop(e) {
 
 .task-row.overdue > .main .title {
   color: var(--danger);
+}
+
+.pri-bar {
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 4px;
+  border-radius: 0 3px 3px 0;
+}
+
+.pri-bar.pri-high {
+  background: #ef4444;
+}
+
+.pri-bar.pri-medium {
+  background: #eab308;
+}
+
+.pri-bar.pri-low {
+  background: #3b82f6;
 }
 
 .children {

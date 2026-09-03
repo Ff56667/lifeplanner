@@ -20,6 +20,11 @@
       <DateTimeFields v-model="form.time" />
     </div>
 
+    <div class="field">
+      <span class="field-label">优先级</span>
+      <SegControl :model-value="form.priority" :options="priOptions" @update:model-value="form.priority = $event" />
+    </div>
+
     <div v-if="form.time.timeType !== 'none'" class="field">
       <span class="field-label">循环</span>
       <div class="row gap8 wrap">
@@ -79,6 +84,7 @@ function initForm() {
     parentId: props.todo ? props.todo.parentId : props.defaultParentId,
     tagIds: props.todo ? [...(props.todo.tagIds || [])] : [],
     recurrence: props.todo ? props.todo.recurrence : null,
+    priority: props.todo ? props.todo.priority || 'none' : 'none',
     time: {
       timeType: props.todo ? props.todo.timeType : base.timeType,
       startAt: props.todo ? props.todo.startAt : base.startAt,
@@ -102,6 +108,13 @@ const recurOptions = [
 ]
 
 const REC_UNIT = { daily: '天', weekly: '周', monthly: '个月', yearly: '年' }
+
+const priOptions = [
+  { label: '默认', value: 'none' },
+  { label: '高', value: 'high' },
+  { label: '中', value: 'medium' },
+  { label: '低', value: 'low' },
+]
 
 const stepUnit = computed(() => REC_UNIT[recurFreq.value] || '')
 
@@ -148,6 +161,7 @@ function save() {
     startAt: time.startAt,
     endAt: time.endAt,
     tagIds: form.value.tagIds,
+    priority: form.value.priority === 'none' ? null : form.value.priority,
     recurrence: time.timeType === 'none' || recurFreq.value === 'none' ? null : { freq: recurFreq.value, step: Math.max(1, recurStep.value || 1) },
   }
   if (editing.value) {

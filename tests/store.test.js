@@ -38,6 +38,15 @@ describe('待办 actions', () => {
     expect(store.state.todos[0].completedAt).toBeNull()
   })
 
+  it('addTodo 默认无优先级，可保存高/中/低', () => {
+    const t = store.addTodo({ title: '普通' })
+    expect(t.priority).toBeNull()
+    const h = store.addTodo({ title: '重要', priority: 'high' })
+    expect(h.priority).toBe('high')
+    store.updateTodo(h.id, { priority: 'low' })
+    expect(store.state.todos.find((x) => x.id === h.id).priority).toBe('low')
+  })
+
   it('完成循环任务自动生成下一期副本并保留历史', () => {
     const t0 = parseDateTimeStr('2026-09-02 09:00:00')
     const t = store.addTodo({ title: '每日背单词', timeType: 'datetime', startAt: t0, recurrence: { freq: 'daily', step: 1 } })

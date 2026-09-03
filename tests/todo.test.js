@@ -226,6 +226,25 @@ describe('TaskItem 树形', () => {
     expect(store.state.todos.find((t) => t.id === root.id).completed).toBe(true)
   })
 
+  it('优先级颜色标记：行内竖条颜色类正确', () => {
+    const t = store.addTodo({ title: '高优先级任务', priority: 'high' })
+    const w = mount(TaskItem, { props: { todo: store.state.todos.find((x) => x.id === t.id) } })
+    const bar = w.find('.pri-bar')
+    expect(bar.exists()).toBe(true)
+    expect(bar.classes()).toContain('pri-high')
+    w.unmount()
+  })
+
+  it('TodoFormModal 选择高优先级保存', async () => {
+    const w = mount(TodoFormModal)
+    await w.find('input.input').setValue('紧急任务')
+    const segs = w.findAll('.seg-item')
+    const highBtn = segs.find((b) => b.text() === '高')
+    await highBtn.trigger('click')
+    await w.find('.btn-primary').trigger('click')
+    expect(store.state.todos[0].priority).toBe('high')
+  })
+
   it('逾期任务显示已逾期标识', () => {
     const overdue = store.addTodo({ title: '过期事', timeType: 'datetime', startAt: Date.now() - 3600000 })
     const w = mount(TaskItem, { props: { todo: store.state.todos.find((t) => t.id === overdue.id) } })

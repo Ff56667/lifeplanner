@@ -3,6 +3,7 @@
     <template v-if="todo">
       <div class="badges">
         <span class="status-chip" :class="statusClass">{{ statusText }}</span>
+        <span v-if="todo.priority" class="pri-badge" :class="'pri-' + todo.priority">{{ priorityLabelText }}</span>
         <span v-if="isOverdue" class="status-chip danger">已逾期</span>
       </div>
 
@@ -104,6 +105,7 @@ const isOverdue = computed(() => (todo.value ? todoOverdue(todo.value, Date.now(
 const sessions = computed(() => (todo.value ? sessionsOfTarget(store.state.sessions, 'todo', todo.value.id) : []))
 const statusText = computed(() => (todo.value ? (todo.value.completed ? '已完成' : '未完成') : ''))
 const statusClass = computed(() => (todo.value && todo.value.completed ? 'done' : 'open'))
+const priorityLabelText = computed(() => ({ high: '高优先级', medium: '中优先级', low: '低优先级' }[todo.value && todo.value.priority] || ''))
 
 async function removeTodo() {
   const n = stats.value.total
@@ -154,6 +156,27 @@ async function removeSub(sub) {
 .status-chip.danger {
   background: color-mix(in srgb, var(--danger) 12%, transparent);
   color: var(--danger);
+}
+
+.pri-badge {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 11px;
+  border-radius: 999px;
+  color: #fff;
+}
+
+.pri-badge.pri-high {
+  background: #ef4444;
+}
+
+.pri-badge.pri-medium {
+  background: #eab308;
+  color: #422006;
+}
+
+.pri-badge.pri-low {
+  background: #3b82f6;
 }
 
 .meta {
