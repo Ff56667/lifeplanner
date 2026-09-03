@@ -17,6 +17,11 @@
         </div>
 
         <div class="field">
+          <span class="field-label">预计时长（小时，用于累计时长统计）</span>
+          <input v-model.number="form.estimatedHours" type="number" min="0" step="0.5" class="input" @change="pushEst" />
+        </div>
+
+        <div class="field">
           <span class="field-label">时限（可选，到秒）</span>
           <div class="row gap8">
             <input type="date" class="input" :value="dateStr(form.dueAt)" @change="onDateChange($event.target.value)" />
@@ -95,7 +100,7 @@ watch(
   () => props.open,
   (o) => {
     if (o && sub.value) {
-      form.value = { name: sub.value.name, dueAt: sub.value.dueAt }
+      form.value = { name: sub.value.name, dueAt: sub.value.dueAt, estimatedHours: sub.value.estimatedHours ?? 0 }
     }
   }
 )
@@ -134,10 +139,14 @@ function pushDue() {
   if (sub.value) store.updateSubTask(sub.value.id, { dueAt: form.value.dueAt })
 }
 
+function pushEst() {
+  if (sub.value) store.updateSubTask(sub.value.id, { estimatedHours: Math.max(0, Number(form.value.estimatedHours) || 0) })
+}
+
 function save() {
   const name = form.value.name.trim()
   if (!name) return
-  store.updateSubTask(sub.value.id, { name })
+  store.updateSubTask(sub.value.id, { name, estimatedHours: Math.max(0, Number(form.value.estimatedHours) || 0) })
   showToast('已保存')
   emit('close')
 }

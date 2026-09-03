@@ -19,7 +19,7 @@
           <h3 class="p-name">{{ p.name }}</h3>
           <p v-if="p.desc" class="p-desc">{{ p.desc }}</p>
           <div class="row gap8 meta-row">
-            <span class="muted">{{ statsOf(p).done }}/{{ statsOf(p).total }} 子任务</span>
+            <span class="muted">{{ progressTextOf(p) }}</span>
             <span v-if="p.totalWorkload > 0" class="muted">{{ p.totalWorkload }}{{ p.workloadUnit }}</span>
             <span v-if="p.deadline" class="due" :class="{ soon: isSoon(p) }">{{ deadlineText(p.deadline) }}</span>
           </div>
@@ -48,7 +48,7 @@
           <button v-for="p in archivedList" :key="p.id" type="button" class="p-card card archived-card" @click="router.push(`/projects/${p.id}`)">
             <h3 class="p-name">{{ p.name }}</h3>
             <div class="row gap8 meta-row">
-              <span class="muted">{{ statsOf(p).done }}/{{ statsOf(p).total }} 子任务</span>
+              <span class="muted">{{ progressTextOf(p) }}</span>
               <span class="done-text">已完成</span>
             </div>
           </button>
@@ -66,7 +66,7 @@
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { store } from '../store.js'
-import { activeProjects, archivedProjects, projectStats, projectOverdue } from '../selectors.js'
+import { activeProjects, archivedProjects, projectStats, projectOverdue, projectProgressText } from '../selectors.js'
 import { deadlineText } from '../format.js'
 import { startOfDayTs, addDaysTs } from '../utils/date.js'
 import Icon from '../components/ui/Icon.vue'
@@ -100,6 +100,10 @@ const archivedList = computed(() => archivedProjects(store.state))
 
 function statsOf(p) {
   return projectStats(store.state, p.id)
+}
+
+function progressTextOf(p) {
+  return projectProgressText(store.state, p.id)
 }
 
 function isOverdue(p) {

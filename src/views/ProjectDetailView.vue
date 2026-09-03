@@ -28,8 +28,8 @@
       </div>
 
       <div class="meta-row row gap12 wrap">
-        <span class="muted">子任务 {{ stats.done }}/{{ stats.total }}</span>
-        <span v-if="project.totalWorkload > 0" class="muted">总工作量 {{ project.totalWorkload }}{{ project.workloadUnit }}</span>
+        <span class="muted">{{ progressText }}</span>
+        <span v-if="project.totalWorkload > 0 && project.progressMode !== 'hours'" class="muted">总工作量 {{ project.totalWorkload }}{{ project.workloadUnit }}</span>
         <span v-if="project.deadline" class="due-text" :class="{ late: isOverdue }">{{ deadlineText(project.deadline) }}</span>
         <TagChips :tag-ids="project.tagIds" />
       </div>
@@ -153,7 +153,7 @@
 import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { store } from '../store.js'
-import { projectSubTasks, projectStats, projectById, subTaskOverdue, projectOverdue } from '../selectors.js'
+import { projectSubTasks, projectStats, projectById, subTaskOverdue, projectOverdue, projectProgressText } from '../selectors.js'
 import { fmtDateTime } from '../utils/date.js'
 import { deadlineText } from '../format.js'
 import { askConfirm, showToast } from '../ui.js'
@@ -171,6 +171,7 @@ const router = useRouter()
 
 const project = computed(() => projectById(store.state, route.params.id))
 const stats = computed(() => (project.value ? projectStats(store.state, project.value.id) : { done: 0, total: 0, pct: 0, allDone: false }))
+const progressText = computed(() => (project.value ? projectProgressText(store.state, project.value.id) : ''))
 const isOverdue = computed(() => (project.value ? projectOverdue(project.value, Date.now()) : false))
 
 const viewMode = ref('grid')

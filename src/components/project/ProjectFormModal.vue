@@ -18,12 +18,22 @@
     <div class="two-col">
       <div class="field">
         <span class="field-label">总工作量</span>
-        <input v-model.number="form.totalWorkload" type="number" min="0" class="input" placeholder="如 40" />
+        <input v-model.number="form.totalWorkload" type="number" min="0" step="0.5" class="input" placeholder="如 40" />
       </div>
       <div class="field">
         <span class="field-label">工作量单位</span>
         <input v-model="form.workloadUnit" class="input" placeholder="小时" />
       </div>
+    </div>
+
+    <div class="field">
+      <span class="field-label">进度统计规则</span>
+      <SegControl
+        :model-value="form.progressMode"
+        :options="[{ label: '按完成任务数量', value: 'count' }, { label: '按累计时长', value: 'hours' }]"
+        @update:model-value="form.progressMode = $event"
+      />
+      <p v-if="form.progressMode === 'hours'" class="muted rule-tip">按累计时长：请为子任务填写预计时长（小时），总工作量填写总小时数，进度按“已完成子任务时长 ÷ 总时长”计算。</p>
     </div>
 
     <div class="field">
@@ -69,6 +79,7 @@ const form = ref({
   workloadUnit: props.project ? props.project.workloadUnit : '小时',
   deadline: props.project ? props.project.deadline : null,
   tagIds: props.project ? [...(props.project.tagIds || [])] : [],
+  progressMode: props.project ? props.project.progressMode || 'count' : 'count',
 })
 
 const err = ref('')
@@ -91,6 +102,7 @@ function save() {
     workloadUnit: form.value.workloadUnit.trim() || '小时',
     deadline: form.value.deadline,
     tagIds: form.value.tagIds,
+    progressMode: form.value.progressMode,
   }
   if (editing) {
     store.updateProject(props.project.id, payload)
@@ -120,6 +132,11 @@ function save() {
 .err-text {
   color: var(--danger);
   font-size: 13px;
+}
+
+.rule-tip {
+  margin: 6px 0 0;
+  font-size: 12.5px;
 }
 
 .form-actions {

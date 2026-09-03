@@ -119,14 +119,14 @@ describe('项目派生', () => {
     ;({ store } = makeStore(NOW))
   })
 
-  it('projectStats 进度与全部完成判断', () => {
-    const p = { id: 'p1', name: 'P', completed: false }
+  it('projectStats 按完成任务数量统计', () => {
+    const p = { id: 'p1', name: 'P', completed: false, progressMode: 'count' }
     store._replace({
       projects: [p],
       projectSubTasks: [
-        { id: 's1', projectId: 'p1', status: 'done' },
-        { id: 's2', projectId: 'p1', status: 'doing' },
-        { id: 's3', projectId: 'p1', status: 'todo' },
+        { id: 's1', projectId: 'p1', status: 'done', estimatedHours: 4 },
+        { id: 's2', projectId: 'p1', status: 'doing', estimatedHours: 6 },
+        { id: 's3', projectId: 'p1', status: 'todo', estimatedHours: 2 },
       ],
     })
     const st = sel.projectStats(store.state, 'p1')
@@ -134,6 +134,51 @@ describe('项目派生', () => {
     expect(st.done).toBe(1)
     expect(st.pct).toBe(33)
     expect(st.allDone).toBe(false)
+    expect(st.mode).toBe('count')
+  })
+
+  it('projectStats 按累计时长统计：已完成子任务时长 ÷ 总工作量', () => {
+    const p = { id: 'p1', name: 'P', completed: false, progressMode: 'hours', totalWorkload: 10, workloadUnit: '小时' }
+    store._replace({
+      projects: [p],
+      projectSubTasks: [
+        { id: 's1', projectId: 'p1', status: 'done', estimatedHours: 4 },
+        { id: 's2', projectId: 'p1', status: 'done', estimatedHours: 1 },
+        { id: 's3', projectId: 'p1', status: 'todo', estimatedHours: 5 },
+      ],
+    })
+    const st = sel.projectStats(store.state, 'p1')
+    expect(st.mode).toBe('hours')
+    expect(st.doneWork).toBe(5)
+    expect(st.totalWork).toBe(10)
+    expect(st.pct).toBe(50)
+    expect(st.allDone).toBe(false)
+    // 全部完成 → 100%
+    store.state.projectSubTasks[2].status = 'done'
+    expect(sel.projectStats(store.state, 'p1').pct).toBe(100)
+  })
+
+  it('时长模式未设总工作量时回退为按数量统计', () => {
+    const p = { id: 'p1', name: 'P', progressMode: 'hours', totalWorkload: 0 }
+    store._replace({
+      projects: [p],
+      projectSubTasks: [
+        { id: 's1', projectId: 'p1', status: 'done', estimatedHours: 2 },
+        { id: 's2', projectId: 'p1', status: 'todo', estimatedHours: 8 },
+      ],
+    })
+    expect(sel.projectStats(store.state, 'p1').pct).toBe(50)
+  })
+
+  it('projectProgressText 输出两种文案与单位', () => {
+    const p = { id: 'p1', name: 'P', progressMode: 'count', totalWorkload: 0 }
+    store._replace({ projects: [p], projectSubTasks: [{ id: 's1', projectId: 'p1', status: 'done' }, { id: 's2', projectId: 'p1', status: 'todo' }] })
+    expect(sel.projectProgressText(store.state, 'p1')).toBe('1/2 子任务')
+    store._replace({
+      projects: [{ id: 'p1', progressMode: 'hours', totalWorkload: 10, workloadUnit: '小时' }],
+      projectSubTasks: [{ id: 's1', projectId: 'p1', status: 'done', estimatedHours: 2.5 }, { id: 's2', projectId: 'p1', status: 'todo', estimatedHours: 7.5 }],
+    })
+    expect(sel.projectProgressText(store.state, 'p1')).toBe('2.5/10 小时')
   })
 
   it('onHomeSubTasks 只含进行中项目里已开启且未完成的子任务', () => {

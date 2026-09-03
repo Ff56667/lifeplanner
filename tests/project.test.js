@@ -62,6 +62,18 @@ describe('ProjectFormModal', () => {
     expect(p.totalWorkload).toBe(40)
   })
 
+  it('选择按累计时长模式后保存 progressMode=hours', async () => {
+    const w = mount(ProjectFormModal)
+    await w.find('input.input').setValue('外包项目')
+    const segs = w.findAll('.seg-item')
+    expect(segs).toHaveLength(4) // 类型 2 项 + 进度规则 2 项
+    const ruleBtns = segs.slice(2)
+    await ruleBtns[1].trigger('click') // 按累计时长
+    await w.find('.btn-primary').trigger('click')
+    const p = store.state.projects[0]
+    expect(p.progressMode).toBe('hours')
+  })
+
   it('空名称校验', async () => {
     const w = mount(ProjectFormModal)
     await w.find('.btn-primary').trigger('click')

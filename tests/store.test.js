@@ -59,14 +59,26 @@ describe('项目 actions', () => {
     ;({ store } = makeStore())
   })
 
-  it('addProject 默认学习类型与 addSubTask 归属', () => {
-    const p = store.addProject({ name: '毕业论文' })
+  it('addProject 默认按数量统计模式，可指定累计时长模式', () => {
+    const p = store.addProject({ name: '默认项目' })
     expect(p.type).toBe('学习')
-    const s1 = store.addSubTask({ projectId: p.id, name: '开题' })
-    const s2 = store.addSubTask({ projectId: p.id, name: '写作', dueAt: 123 })
-    expect(store.state.projectSubTasks).toHaveLength(2)
-    expect(s1.order).toBe(0)
+    expect(p.progressMode).toBe('count')
+    const p2 = store.addProject({ name: '计时项目', progressMode: 'hours', totalWorkload: 12 })
+    expect(p2.progressMode).toBe('hours')
+    store.updateProject(p2.id, { progressMode: 'count' })
+    expect(store.state.projects.find((x) => x.id === p2.id).progressMode).toBe('count')
+  })
+
+  it('子任务支持预计时长（小时）与顺序归属', () => {
+    const p = store.addProject({ name: 'p' })
+    const s = store.addSubTask({ projectId: p.id, name: 'x' })
+    expect(s.estimatedHours).toBe(0)
+    const s2 = store.addSubTask({ projectId: p.id, name: 'y', estimatedHours: 3.5, dueAt: 123 })
+    expect(s2.estimatedHours).toBe(3.5)
+    expect(s.order).toBe(0)
     expect(s2.order).toBe(1)
+    store.updateSubTask(s.id, { estimatedHours: 2 })
+    expect(store.state.projectSubTasks.find((x) => x.id === s.id).estimatedHours).toBe(2)
   })
 
   it('cycleSubTaskStatus 按 未开始→进行中→已完成→未开始 循环', () => {

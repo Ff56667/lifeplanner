@@ -131,13 +131,36 @@ export function projectSubTasks(state, projectId) {
 
 export function projectStats(state, projectId) {
   const subs = projectSubTasks(state, projectId)
-  const done = subs.filter((s) => s.status === 'done').length
-  return {
-    total: subs.length,
-    done,
-    pct: subs.length ? Math.round((done / subs.length) * 100) : 0,
-    allDone: subs.length > 0 && done === subs.length,
+  const doneList = subs.filter((s) => s.status === 'done')
+  const done = doneList.length
+  const total = subs.length
+  const allDone = total > 0 && done === total
+  const proj = projectById(state, projectId)
+  const mode = proj && proj.progressMode === 'hours' ? 'hours' : 'count'
+  if (mode === 'hours') {
+    const totalWork = Math.max(0, Number(proj.totalWorkload) || 0)
+    const doneWork = doneList.reduce((a, s) => a + (Number(s.estimatedHours) || 0), 0)
+    const pct =
+      totalWork > 0
+        ? Math.min(100, Math.round((doneWork / totalWork) * 100))
+        : total
+          ? Math.min(100, Math.round((done / total) * 100))
+          : 0
+    return { total, done, pct, allDone, mode, doneWork, totalWork, unit: proj.workloadUnit || '小时' }
   }
+  const pct = total ? Math.min(100, Math.round((done / total) * 100)) : 0
+  return { total, done, pct, allDone, mode, doneWork: 0, totalWork: 0, unit: '' }
+}
+
+export function fmtWork(n) {
+  const v = Number(n) || 0
+  return Number.isInteger(v) ? String(v) : v.toFixed(1)
+}
+
+export function projectProgressText(state, projectId) {
+  const st = projectStats(state, projectId)
+  if (st.mode === 'hours') return `${fmtWork(st.doneWork)}/${fmtWork(st.totalWork)} ${st.unit}`
+  return `${st.done}/${st.total} 子任务`
 }
 
 export function activeProjects(state) {

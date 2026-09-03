@@ -27,8 +27,8 @@ export function defaultState() {
 }
 
 const TODO_PATCH_KEYS = ['title', 'note', 'timeType', 'startAt', 'endAt', 'tagIds', 'parentId']
-const PROJECT_PATCH_KEYS = ['name', 'type', 'desc', 'totalWorkload', 'workloadUnit', 'deadline', 'tagIds', 'completed', 'completedAt']
-const SUBTASK_PATCH_KEYS = ['name', 'status', 'dueAt', 'onHome', 'tagIds']
+const PROJECT_PATCH_KEYS = ['name', 'type', 'desc', 'totalWorkload', 'workloadUnit', 'deadline', 'tagIds', 'completed', 'completedAt', 'progressMode']
+const SUBTASK_PATCH_KEYS = ['name', 'status', 'dueAt', 'onHome', 'tagIds', 'estimatedHours']
 const CHECKIN_PATCH_KEYS = ['name', 'unit', 'dailyTargetCount', 'fixedDurationMin', 'startDate', 'endDate']
 const REVIEW_PATCH_KEYS = ['type', 'periodDate', 'fields']
 const TAG_PATCH_KEYS = ['name', 'color']
@@ -152,7 +152,7 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
   }
 
   // ---------- 项目 ----------
-  function addProject({ name, type = '学习', desc = '', totalWorkload = 0, workloadUnit = '小时', deadline = null, tagIds = [] } = {}) {
+  function addProject({ name, type = '学习', desc = '', totalWorkload = 0, workloadUnit = '小时', deadline = null, tagIds = [], progressMode = 'count' } = {}) {
     const p = {
       id: uid(),
       name,
@@ -166,6 +166,7 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
       completedAt: null,
       order: state.projects.length,
       createdAt: now(),
+      progressMode,
     }
     state.projects.push(p)
     scheduleSave()
@@ -194,7 +195,7 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     scheduleSave()
   }
 
-  function addSubTask({ projectId, name, status = 'todo', dueAt = null, onHome = false, tagIds = [] } = {}) {
+  function addSubTask({ projectId, name, status = 'todo', dueAt = null, onHome = false, tagIds = [], estimatedHours = 0 } = {}) {
     const sub = {
       id: uid(),
       projectId,
@@ -203,6 +204,7 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
       dueAt,
       onHome: !!onHome,
       tagIds: tagIds || [],
+      estimatedHours: Number(estimatedHours) || 0,
       order: state.projectSubTasks.filter((s) => s.projectId === projectId).length,
       createdAt: now(),
     }
