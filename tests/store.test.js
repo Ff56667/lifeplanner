@@ -209,6 +209,18 @@ describe('打卡 actions', () => {
     expect(c.endDate).toBeNull()
   })
 
+  it('addCheckin 默认固定次数规则，可保存计数模式与不限次数', () => {
+    const c = store.addCheckin({ name: '默认' })
+    expect(c.rule).toBe('fixed')
+    expect(c.countUnlimited).toBe(false)
+    const c2 = store.addCheckin({ name: '计数', rule: 'count', countUnlimited: true })
+    expect(c2.rule).toBe('count')
+    expect(c2.countUnlimited).toBe(true)
+    store.updateCheckin(c.id, { rule: 'count', countUnlimited: true })
+    expect(store.state.checkins[0].rule).toBe('count')
+    expect(store.state.checkins[0].countUnlimited).toBe(true)
+  })
+
   it('addCheckinRecord / deleteCheckinRecord', () => {
     const c = store.addCheckin({ name: 'x' })
     const r = store.addCheckinRecord(c.id, { durationMin: 20 })

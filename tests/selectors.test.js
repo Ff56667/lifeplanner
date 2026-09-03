@@ -268,6 +268,34 @@ describe('打卡派生', () => {
     expect(sel.checkinDayMet(c, map2, today)).toBe(true)
   })
 
+  it('checkinDayMet：固定次数 / 计数最低次数 / 计数不限次数', () => {
+    const day = today
+    // 固定次数
+    const fixed = mkCheckin({ dailyTargetCount: 3, rule: 'fixed' })
+    const r1 = { checkinId: 'c1', at: day + 3600000, count: 2, durationMin: 0 }
+    expect(sel.checkinDayMet(fixed, sel.indexCheckinRecords([r1], 'c1'), day)).toBe(false)
+    r1.count = 3
+    expect(sel.checkinDayMet(fixed, sel.indexCheckinRecords([r1], 'c1'), day)).toBe(true)
+    // 计数模式 + 每日最低
+    const min = mkCheckin({ dailyTargetCount: 5, rule: 'count' })
+    const r2 = { checkinId: 'c1', at: day + 3600000, count: 5, durationMin: 0 }
+    expect(sel.checkinDayMet(min, sel.indexCheckinRecords([r2], 'c1'), day)).toBe(true)
+    r2.count = 4
+    expect(sel.checkinDayMet(min, sel.indexCheckinRecords([r2], 'c1'), day)).toBe(false)
+    // 计数模式 + 不限次数：有记录即达标
+    const free = mkCheckin({ dailyTargetCount: 1, rule: 'count', countUnlimited: true })
+    expect(sel.checkinDayMet(free, {}, day)).toBe(false)
+    const r3 = { checkinId: 'c1', at: day + 3600000, count: 1, durationMin: 0 }
+    expect(sel.checkinDayMet(free, sel.indexCheckinRecords([r3], 'c1'), day)).toBe(true)
+  })
+
+  it('checkinTodayProgressText 各规则文案', () => {
+    const s = { counts: 3, totalDuration: 0 }
+    expect(sel.checkinTodayProgressText(mkCheckin({ dailyTargetCount: 8 }), s)).toBe('3/8 杯')
+    expect(sel.checkinTodayProgressText(mkCheckin({ dailyTargetCount: 1, rule: 'count', countUnlimited: true }), s)).toBe('3 杯')
+    expect(sel.checkinTodayProgressText(mkCheckin({ dailyTargetCount: 2, fixedDurationMin: 30 }), { counts: 1, totalDuration: 40 })).toBe('40/60 分钟')
+  })
+
   it('checkinStreak 连续达标，今天未达标从昨天起算', () => {
     const c = mkCheckin({ dailyTargetCount: 1 })
     const recs = []

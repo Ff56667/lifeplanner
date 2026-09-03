@@ -28,7 +28,8 @@
               <span v-if="!it.active" class="exp-badge">已结束</span>
             </div>
             <div class="c-meta muted">
-              <span>目标 {{ it.checkin.dailyTargetCount }}{{ it.checkin.unit }}/天</span>
+              <span v-if="it.checkin.rule === 'count' && it.checkin.countUnlimited">自由记录（不限次数）</span>
+              <span v-else>目标 {{ it.checkin.dailyTargetCount }}{{ it.checkin.unit }}/天</span>
               <template v-if="it.checkin.fixedDurationMin">
                 <span>· 每次 {{ it.checkin.fixedDurationMin }} 分钟</span>
               </template>
@@ -38,7 +39,7 @@
             <div class="progress-row row gap8">
               <ProgressBar :value="todayPct(it)" />
               <span class="today-text" :class="{ met: it.met }">
-                {{ progressText(it) }}
+                {{ checkinTodayProgressText(it.checkin, it.stat) }}
               </span>
             </div>
           </div>
@@ -73,7 +74,7 @@
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { store } from '../store.js'
-import { checkinTodayList } from '../selectors.js'
+import { checkinTodayList, checkinTodayProgressText } from '../selectors.js'
 import { fmtDate } from '../utils/date.js'
 import Icon from '../components/ui/Icon.vue'
 import ProgressBar from '../components/ui/ProgressBar.vue'
@@ -94,18 +95,16 @@ const todayMet = computed(() => items.value.filter((i) => i.active && i.met).len
 
 function todayPct(it) {
   const c = it.checkin
-  const target = c.dailyTargetCount * (c.fixedDurationMin || 1)
   let done = it.stat.counts
-  if (c.fixedDurationMin) done = it.stat.totalDuration
-  return Math.min(100, Math.round((done / target) * 100))
-}
-
-function progressText(it) {
-  const c = it.checkin
+  let target = c.dailyTargetCount
   if (c.fixedDurationMin) {
-    return `${it.stat.totalDuration}/${c.dailyTargetCount * c.fixedDurationMin} 分钟`
+    done = it.stat.totalDuration
+    target = c.dailyTargetCount * c.fixedDurationMin
+  } else if (c.rule === 'count' && c.countUnlimited) {
+    done = Math.min(1, it.stat.counts)
+    target = 1
   }
-  return `${it.stat.counts}/${c.dailyTargetCount} ${c.unit}`
+  return Math.min(100, Math.round((done / target) * 100))
 }
 
 function openCreate() {
@@ -115,7 +114,7 @@ function openCreate() {
 function doCheckin(it) {
   if (!it.active) return
   const c = it.checkin
-  if (c.fixedDurationMin) {
+  if (c.fixedDurationMin || c.rule === 'count') {
     recordCheckinId.value = c.id
     recordOpen.value = true
   } else {

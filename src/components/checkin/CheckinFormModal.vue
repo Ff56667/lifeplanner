@@ -5,15 +5,9 @@
       <input v-model="form.name" class="input" placeholder="如：喝水 / 阅读 / 背单词" />
     </div>
 
-    <div class="two-col">
-      <div class="field">
-        <span class="field-label">统计单位</span>
-        <input v-model="form.unit" class="input" placeholder="杯 / 页 / 次 / 分钟" />
-      </div>
-      <div class="field">
-        <span class="field-label">每日目标次数</span>
-        <input v-model.number="form.dailyTargetCount" type="number" min="1" class="input" />
-      </div>
+    <div class="field">
+      <span class="field-label">统计单位</span>
+      <input v-model="form.unit" class="input" placeholder="杯 / 页 / 次 / 分钟" />
     </div>
 
     <div class="row-between dur-row">
@@ -28,6 +22,30 @@
       class="input"
       placeholder="如阅读每次 30 分钟"
     />
+
+    <div v-if="!durationMode" class="rule-sec">
+      <div class="field">
+        <span class="field-label">打卡规则</span>
+        <SegControl
+          :model-value="form.rule"
+          :options="[{ label: '固定每日次数', value: 'fixed' }, { label: '计数模式', value: 'count' }]"
+          @update:model-value="form.rule = $event"
+        />
+      </div>
+
+      <template v-if="form.rule === 'count'">
+        <div class="row-between dur-row">
+          <span class="field-label" style="margin: 0">不限次数（自由记录）</span>
+          <Switch v-model="form.countUnlimited" />
+        </div>
+        <p v-if="form.countUnlimited" class="muted tip-line">自由记录：想记多少次都行，当日有记录即视为完成。</p>
+      </template>
+
+      <div v-if="!(form.rule === 'count' && form.countUnlimited)" class="field">
+        <span class="field-label">{{ form.rule === 'count' ? '每日最低次数' : '每日目标次数' }}</span>
+        <input v-model.number="form.dailyTargetCount" type="number" min="1" class="input" />
+      </div>
+    </div>
 
     <div class="two-col">
       <div class="field">
@@ -55,6 +73,7 @@ import { store } from '../../store.js'
 import { fmtDate, parseDateStr } from '../../utils/date.js'
 import { showToast } from '../../ui.js'
 import Switch from '../ui/Switch.vue'
+import SegControl from '../ui/SegControl.vue'
 
 const props = defineProps({
   checkin: { type: Object, default: null },
@@ -69,6 +88,8 @@ const form = ref({
   unit: props.checkin ? props.checkin.unit : '次',
   dailyTargetCount: props.checkin ? props.checkin.dailyTargetCount : 1,
   fixedDurationMin: props.checkin ? props.checkin.fixedDurationMin : null,
+  rule: props.checkin ? props.checkin.rule || 'fixed' : 'fixed',
+  countUnlimited: props.checkin ? !!props.checkin.countUnlimited : false,
   startDate: props.checkin ? props.checkin.startDate : null,
   endDate: props.checkin ? props.checkin.endDate : null,
 })
@@ -86,16 +107,19 @@ function save() {
     err.value = '请填写打卡名称'
     return
   }
+  const needTarget = !(form.value.rule === 'count' && form.value.countUnlimited)
   const target = Number(form.value.dailyTargetCount)
-  if (!target || target < 1) {
-    err.value = '每日目标次数至少为 1'
+  if (needTarget && (!target || target < 1)) {
+    err.value = form.value.rule === 'count' ? '每日最低次数至少为 1' : '每日目标次数至少为 1'
     return
   }
   const payload = {
     name,
     unit: form.value.unit.trim() || '次',
-    dailyTargetCount: target,
+    dailyTargetCount: needTarget ? target : 1,
     fixedDurationMin: durationMode.value ? Math.max(1, Number(form.value.fixedDurationMin) || 1) : null,
+    rule: durationMode.value ? 'fixed' : form.value.rule === 'count' ? 'count' : 'fixed',
+    countUnlimited: durationMode.value ? false : form.value.rule === 'count' && form.value.countUnlimited,
     startDate: form.value.startDate,
     endDate: form.value.endDate,
   }
@@ -118,6 +142,12 @@ function save() {
   gap: 13px;
 }
 
+.rule-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .two-col {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -126,6 +156,11 @@ function save() {
 
 .dur-row {
   padding: 2px 0;
+}
+
+.tip-line {
+  margin: 0;
+  font-size: 12.5px;
 }
 
 .err-text {

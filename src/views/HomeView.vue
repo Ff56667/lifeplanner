@@ -98,7 +98,7 @@
             <div class="h-row-main" @click="router.push(`/checkins/${it.checkin.id}`)">
               <span class="h-row-title" :class="{ met: it.met }">{{ it.checkin.name }}</span>
               <span class="time-mini muted" :class="{ met: it.met }">
-                {{ progressText(it) }}{{ it.met ? ' · 已达标' : '' }}
+                {{ checkinTodayProgressText(it.checkin, it.stat) }}{{ it.met ? ' · 已达标' : '' }}
               </span>
             </div>
             <button type="button" class="checkin-mini" :class="{ met: it.met }" :disabled="!it.active" @click.stop="quickCheckin(it)">
@@ -142,6 +142,8 @@
         </div>
       </section>
     </div>
+
+    <CheckinRecordModal :open="recordOpen" :checkin-id="recordCheckinId" @close="recordOpen = false" />
   </div>
 </template>
 
@@ -157,6 +159,7 @@ import {
   projectOverdue,
   todayFocusStats,
   checkinTodayList,
+  checkinTodayProgressText,
   dueSoonItems,
   reviewsFor,
 } from '../selectors.js'
@@ -164,10 +167,13 @@ import { startOfDayTs, fmtTime } from '../utils/date.js'
 import { fmtFullDate, todoTimeText, fmtFocusMinute, deadlineText } from '../format.js'
 import Icon from '../components/ui/Icon.vue'
 import ProgressBar from '../components/ui/ProgressBar.vue'
+import CheckinRecordModal from '../components/checkin/CheckinRecordModal.vue'
 import { showToast } from '../ui.js'
 
 const router = useRouter()
 const nowTs = ref(Date.now())
+const recordOpen = ref(false)
+const recordCheckinId = ref(null)
 
 const timer = setInterval(() => {
   nowTs.value = Date.now()
@@ -242,17 +248,11 @@ const running = computed(() => store.focusState.phase === 'run' || store.focusSt
 
 const checkinList = computed(() => checkinTodayList(store.state, nowTs.value).filter((i) => i.active))
 
-function progressText(it) {
-  const c = it.checkin
-  if (c.fixedDurationMin) return `${it.stat.totalDuration}/${c.dailyTargetCount * c.fixedDurationMin} 分钟`
-  return `${it.stat.counts}/${c.dailyTargetCount} ${c.unit}`
-}
-
 function quickCheckin(it) {
   const c = it.checkin
-  if (c.fixedDurationMin) {
-    store.addCheckinRecord(c.id, { durationMin: c.fixedDurationMin })
-    showToast(`已记录 ${c.fixedDurationMin} 分钟`)
+  if (c.fixedDurationMin || c.rule === 'count') {
+    recordCheckinId.value = c.id
+    recordOpen.value = true
   } else {
     store.addCheckinRecord(c.id, { count: 1 })
     showToast(`已打卡 1 ${c.unit}`)

@@ -45,14 +45,43 @@ describe('CheckinFormModal', () => {
     // 打开固定时长开关
     await w.find('.switch').trigger('click')
     const inputs = w.findAll('input.input')
-    await inputs[3].setValue('30') // 时长 input（name/unit/count/时长）
+    await inputs[2].setValue('30') // 时长 input（name/unit/时长）
     const dates = w.findAll('input[type="date"]')
     dates[1].element.value = '2026-12-31'
     await dates[1].trigger('change')
     await w.find('.btn-primary').trigger('click')
     const c = store.state.checkins[0]
     expect(c.fixedDurationMin).toBe(30)
+    expect(c.rule).toBe('fixed')
     expect(c.endDate).toBe(new Date(2026, 11, 31).getTime())
+  })
+
+  it('选择计数模式并开启不限次数', async () => {
+    const w = mount(CheckinFormModal)
+    await w.find('input.input').setValue('喝水记录')
+    const segs = w.findAll('.seg-item')
+    const countBtn = segs.find((b) => b.text().includes('计数模式'))
+    await countBtn.trigger('click')
+    expect(w.text()).toContain('不限次数')
+    // 默认关闭不限 → 需要最低次数
+    await w.find('.btn-primary').trigger('click')
+    let c = store.state.checkins[0]
+    expect(c.rule).toBe('count')
+    expect(c.countUnlimited).toBe(false)
+    expect(c.dailyTargetCount).toBe(1)
+    // 打开不限次数再保存
+    store._replace(defaultState())
+    const w2 = mount(CheckinFormModal)
+    await w2.find('input.input').setValue('自由记录')
+    const segs2 = w2.findAll('.seg-item')
+    await segs2.find((b) => b.text().includes('计数模式')).trigger('click')
+    const switches = w2.findAll('.rule-sec .switch')
+    await switches[0].trigger('click') // 不限次数
+    await w2.find('.btn-primary').trigger('click')
+    c = store.state.checkins[0]
+    expect(c.rule).toBe('count')
+    expect(c.countUnlimited).toBe(true)
+    expect(c.dailyTargetCount).toBe(1)
   })
 
   it('空名称与目标次数校验', async () => {
@@ -128,6 +157,28 @@ describe('CheckinsView', () => {
     const w = mountView()
     await nextTick()
     expect(w.text()).toContain('达标')
+    w.unmount()
+  })
+
+  it('计数模式项目点击打卡打开数量弹层', async () => {
+    store.addCheckin({ name: '背单词', unit: '个', dailyTargetCount: 20, rule: 'count' })
+    const w = mountView()
+    await nextTick()
+    expect(w.text()).toContain('0/20 个')
+    await w.find('.checkin-btn').trigger('click')
+    await nextTick()
+    expect(document.body.querySelector('.modal-panel')).toBeTruthy()
+    w.unmount()
+  })
+
+  it('不限次数项目显示自由记录且打卡走弹层', async () => {
+    store.addCheckin({ name: '灵感记录', unit: '条', dailyTargetCount: 1, rule: 'count', countUnlimited: true })
+    const w = mountView()
+    await nextTick()
+    expect(w.text()).toContain('自由')
+    await w.find('.checkin-btn').trigger('click')
+    await nextTick()
+    expect(document.body.querySelector('.modal-panel')).toBeTruthy()
     w.unmount()
   })
 

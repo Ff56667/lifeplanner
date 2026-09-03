@@ -245,9 +245,26 @@ export function dayRecordStats(map, dayTs) {
 
 export function checkinDayMet(c, map, dayTs) {
   const s = dayRecordStats(map, dayTs)
-  if (s.counts < c.dailyTargetCount) return false
-  if (c.fixedDurationMin != null && s.totalDuration < c.dailyTargetCount * c.fixedDurationMin) return false
-  return true
+  // 时长型：次数与时长达标（兼容旧数据 rule 缺省）
+  if (c.fixedDurationMin != null) {
+    if (s.counts < c.dailyTargetCount) return false
+    if (s.totalDuration < c.dailyTargetCount * c.fixedDurationMin) return false
+    return true
+  }
+  // 计数模式
+  if (c.rule === 'count') {
+    if (c.countUnlimited) return s.counts > 0
+    return s.counts >= (c.dailyTargetCount || 1)
+  }
+  return s.counts >= (c.dailyTargetCount || 1)
+}
+
+export function checkinTodayProgressText(c, stat) {
+  if (c.fixedDurationMin != null) {
+    return `${stat.totalDuration}/${c.dailyTargetCount * c.fixedDurationMin} 分钟`
+  }
+  if (c.rule === 'count' && c.countUnlimited) return `${stat.counts} ${c.unit}`
+  return `${stat.counts}/${c.dailyTargetCount} ${c.unit}`
 }
 
 export function checkinStreak(c, map, nowTs = Date.now()) {

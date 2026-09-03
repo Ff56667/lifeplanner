@@ -30,7 +30,7 @@ export function defaultState() {
 const TODO_PATCH_KEYS = ['title', 'note', 'timeType', 'startAt', 'endAt', 'tagIds', 'parentId', 'recurrence', 'priority']
 const PROJECT_PATCH_KEYS = ['name', 'type', 'desc', 'totalWorkload', 'workloadUnit', 'deadline', 'tagIds', 'completed', 'completedAt', 'progressMode']
 const SUBTASK_PATCH_KEYS = ['name', 'status', 'dueAt', 'onHome', 'tagIds', 'estimatedHours']
-const CHECKIN_PATCH_KEYS = ['name', 'unit', 'dailyTargetCount', 'fixedDurationMin', 'startDate', 'endDate']
+const CHECKIN_PATCH_KEYS = ['name', 'unit', 'dailyTargetCount', 'fixedDurationMin', 'startDate', 'endDate', 'rule', 'countUnlimited']
 const REVIEW_PATCH_KEYS = ['type', 'periodDate', 'fields']
 const TAG_PATCH_KEYS = ['name', 'color']
 const SETTINGS_KEYS = ['theme', 'pomodoroFocusMin', 'pomodoroBreakMin', 'dailyFocusGoalMin']
@@ -294,7 +294,7 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
   }
 
   // ---------- 打卡 ----------
-  function addCheckin({ name, unit = '次', dailyTargetCount = 1, fixedDurationMin = null, startDate = null, endDate = null } = {}) {
+  function addCheckin({ name, unit = '次', dailyTargetCount = 1, fixedDurationMin = null, startDate = null, endDate = null, rule = 'fixed', countUnlimited = false } = {}) {
     const c = {
       id: uid(),
       name,
@@ -303,6 +303,8 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
       fixedDurationMin: fixedDurationMin == null ? null : Number(fixedDurationMin),
       startDate: startDate == null ? null : new Date(new Date(startDate).getFullYear(), new Date(startDate).getMonth(), new Date(startDate).getDate()).getTime(),
       endDate: endDate == null ? null : new Date(new Date(endDate).getFullYear(), new Date(endDate).getMonth(), new Date(endDate).getDate()).getTime(),
+      rule: rule || 'fixed',
+      countUnlimited: !!countUnlimited,
       createdAt: now(),
     }
     state.checkins.push(c)
@@ -315,6 +317,8 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     if (!c) return null
     patch(c, p, CHECKIN_PATCH_KEYS)
     if ('fixedDurationMin' in p) c.fixedDurationMin = p.fixedDurationMin == null ? null : Number(p.fixedDurationMin)
+    if ('rule' in p) c.rule = p.rule === 'count' ? 'count' : 'fixed'
+    if ('countUnlimited' in p) c.countUnlimited = !!p.countUnlimited
     scheduleSave()
     return c
   }
