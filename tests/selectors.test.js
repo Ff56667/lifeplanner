@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { makeStore, DAY } from './helpers.js'
 import * as sel from '../src/selectors.js'
-import { parseDateStr, parseDateTimeStr, fmtDate, startOfDayTs, DAY_MS } from '../src/utils/date.js'
+import { parseDateStr, parseDateTimeStr, fmtDate, startOfDayTs, startOfWeekTs, DAY_MS } from '../src/utils/date.js'
 
 function seedTodo(over = {}) {
   return {
@@ -57,6 +57,17 @@ describe('待办派生', () => {
     expect(sel.todoActiveOnDay(dtTodo, d)).toBe(true)
     expect(sel.todoActiveOnDay(rangeTodo, d)).toBe(true)
     expect(sel.todoActiveOnDay(off, d)).toBe(false)
+  })
+
+  it('todoActiveInRange 按时间范围过滤（周/月视图）', () => {
+    const s = startOfWeekTs(NOW)
+    const e = s + 7 * DAY_MS
+    const inWeek = seedTodo({ id: 'w1', timeType: 'datetime', startAt: s + 2 * DAY_MS + 9 * 3600000 })
+    const crossRange = seedTodo({ id: 'w2', timeType: 'range', startAt: s + 6 * DAY_MS, endAt: s + 8 * DAY_MS })
+    const outside = seedTodo({ id: 'w3', timeType: 'date', startAt: s - DAY })
+    expect(sel.todoActiveInRange(inWeek, s, e)).toBe(true)
+    expect(sel.todoActiveInRange(crossRange, s, e)).toBe(true)
+    expect(sel.todoActiveInRange(outside, s, e)).toBe(false)
   })
 
   it('selectDueTodos today/overdue 模式过滤正确', () => {

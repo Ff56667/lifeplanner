@@ -29,6 +29,20 @@ export function todoActiveOnDay(t, dayTs) {
   }
 }
 
+// 任务的时间安排与 [fromTs, toTsExclusive) 有交集（用于周/月视图过滤）
+export function todoActiveInRange(t, fromTs, toTsExclusive) {
+  if (t.startAt == null) return false
+  switch (t.timeType) {
+    case 'date':
+    case 'datetime':
+      return t.startAt >= fromTs && t.startAt < toTsExclusive
+    case 'range':
+      return t.endAt != null && t.startAt < toTsExclusive && t.endAt >= fromTs
+    default:
+      return false
+  }
+}
+
 export function selectDueTodos(todos, mode, nowTs = Date.now()) {
   if (mode === 'overdue') return todos.filter((t) => !t.completed && todoOverdue(t, nowTs))
   if (mode === 'today') {

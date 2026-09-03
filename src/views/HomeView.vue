@@ -17,6 +17,9 @@
           </div>
           <button type="button" class="more-btn muted" @click="router.push('/todos')">全部 ›</button>
         </div>
+        <div class="span-bar">
+          <SegControl :model-value="dueSpan" :options="spanOptions" @update:model-value="dueSpan = $event" />
+        </div>
         <div v-if="todayList.length" class="h-list">
           <div v-for="row in todayList" :key="row.key" class="h-row">
             <button
@@ -30,7 +33,7 @@
             <div class="h-row-main" @click="gotoRow(row)">
               <span class="h-row-title" :class="{ done: row.done }">{{ row.title }}</span>
               <span v-if="row.timeText" class="time-mini muted">{{ row.timeText }}</span>
-              <span v-if="row.kind === 'sub'" class="sub-tag">项目</span>
+              <span v-if="row.kind === 'sub' && row.projectName" class="proj-tag">{{ row.projectName }}</span>
             </div>
             <button
               type="button"
@@ -183,6 +186,7 @@ import { useRouter } from 'vue-router'
 import { store } from '../store.js'
 import {
   todoActiveOnDay,
+  todoActiveInRange,
   onHomeSubTasks,
   activeProjects,
   projectStats,
@@ -193,9 +197,10 @@ import {
   dueSoonItems,
   reviewsFor,
 } from '../selectors.js'
-import { startOfDayTs, fmtTime } from '../utils/date.js'
+import { startOfDayTs, startOfWeekTs, fmtTime, DAY_MS } from '../utils/date.js'
 import { fmtFullDate, todoTimeText, fmtFocusMinute, deadlineText } from '../format.js'
 import Icon from '../components/ui/Icon.vue'
+import SegControl from '../components/ui/SegControl.vue'
 import ProgressBar from '../components/ui/ProgressBar.vue'
 import CheckinRecordModal from '../components/checkin/CheckinRecordModal.vue'
 import { showToast, randomMotivation, fireConfetti } from '../ui.js'
@@ -286,32 +291,66 @@ const greetText = computed(() => {
 
 const fullDateText = computed(() => fmtFullDate(nowTs.value))
 
-const todayList = computed(() => {
-  const d = startOfDayTs(nowTs.value)
-  const rows = []
-  for (const t of store.state.todos) {
-    if (!t.parentId && todoActiveOnDay(t, d)) {
-      rows.push({
-        key: 'todo' + t.id,
-        kind: 'todo',
-        id: t.id,
-        title: t.title,
-        done: t.completed,
-        timeText: todoTimeText(t),
-        completedAt: t.completedAt,
-      })
-    }
+const dueSpan = ref('day')
+const spanOptions = [
+  { label: '今天', value: 'day' },
+  { label: '本周', value: 'week' },
+  { label: '本月', value: 'month' },
+]
+
+const dueRange = computed(() => {
+  const now = nowTs.value
+  if (dueSpan.value === 'day') {
+    const d = startOfDayTs(now)
+    return [d, d + DAY_MS]
   }
-  for (const s of onHomeSubTasks(store.state)) {
+  if (dueSpan.value === 'week') {
+    const s = startOfWeekTs(now)
+    return [s, s + 7 * DAY_MS]
+  }
+  const d = new Date(now)
+  const s = new Date(d.getFullYear(), d.getMonth(), 1).getTime()
+  const e = new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime()
+  return [s, e]
+})
+
+const todayList = computed(() => {
+  const [rs, re] = dueRange.value
+  const rows = []
+  const isDay = dueSpan.value === 'day'
+  const hitTodo = (t) => (isDay ? todoActiveOnDay(t, rs) : todoActiveInRange(t, rs, re))
+  for (const t of store.state.todos) {
+    if (t.parentId || !hitTodo(t)) continue
+    rows.push({
+      key: 'todo' + t.id,
+      kind: 'todo',
+      id: t.id,
+      title: t.title,
+      done: t.completed,
+      timeText: todoTimeText(t),
+      completedAt: t.completedAt,
+    })
+  }
+  const pushSub = (s) => {
+    const proj = store.state.projects.find((x) => x.id === s.projectId)
     rows.push({
       key: 'sub' + s.id,
       kind: 'sub',
       id: s.id,
+      projectId: s.projectId,
+      projectName: proj ? proj.name : '',
       title: s.name,
       done: false,
       timeText: s.dueAt ? todoTimeText({ timeType: 'datetime', startAt: s.dueAt }) : '',
       completedAt: null,
     })
+  }
+  for (const s of onHomeSubTasks(store.state)) {
+    if (isDay) {
+      pushSub(s)
+    } else if (s.dueAt != null && s.dueAt >= rs && s.dueAt < re) {
+      pushSub(s)
+    }
   }
   return rows.sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (b.completedAt || 0) - (a.completedAt || 0))
 })
@@ -326,7 +365,11 @@ function toggleRow(row) {
 }
 
 function gotoRow(row) {
-  router.push('/todos')
+  if (row.kind === 'sub' && row.projectId) {
+    router.push(`/projects/${row.projectId}`)
+  } else {
+    router.push('/todos')
+  }
 }
 
 const projList = computed(() => activeProjects(store.state).slice(0, 3))
@@ -448,6 +491,11 @@ const todayReviewDone = computed(() => reviewsFor(store.state, 'day').some((r) =
   font-size: 12.5px;
 }
 
+.span-bar {
+  display: flex;
+  justify-content: flex-start;
+}
+
 .h-list {
   display: flex;
   flex-direction: column;
@@ -518,14 +566,19 @@ const todayReviewDone = computed(() => reviewsFor(store.state, 'day').some((r) =
   font-weight: 700;
 }
 
-.sub-tag {
-  font-size: 10px;
+.proj-tag {
+  display: inline-block;
+  font-size: 10.5px;
   font-weight: 700;
   color: var(--accent-deep);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  border-radius: 5px;
-  padding: 0 5px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border-radius: 999px;
+  padding: 0 8px;
   align-self: flex-start;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .focus-mini {

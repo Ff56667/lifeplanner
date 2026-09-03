@@ -3,7 +3,7 @@ import { mount } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { nextTick } from 'vue'
 import { store, defaultState } from '../src/store.js'
-import { startOfDayTs, DAY_MS } from '../src/utils/date.js'
+import { startOfDayTs, startOfWeekTs, DAY_MS } from '../src/utils/date.js'
 import HomeView from '../src/views/HomeView.vue'
 import { confirmState } from '../src/ui.js'
 
@@ -93,6 +93,43 @@ describe('首页摘要', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('项目子任务以独立任务行显示并标注归属项目，可跳转项目', async () => {
+    const p = store.addProject({ name: '暑期课程' })
+    store.addSubTask({ projectId: p.id, name: '写作业', onHome: true, status: 'todo' })
+    const { w, router } = mountHome()
+    await nextTick()
+    const tag = w.find('.proj-tag')
+    expect(tag.exists()).toBe(true)
+    expect(tag.text()).toBe('暑期课程')
+    const rowMain = w.findAll('.h-row-main').find((el) => el.text().includes('写作业'))
+    await rowMain.trigger('click')
+    await new Promise((r) => setTimeout(r, 10))
+    expect(router.currentRoute.value.path).toBe(`/projects/${p.id}`)
+    w.unmount()
+  })
+
+  it('今日计划板块可按 本周/本月 切换展示范围任务', async () => {
+    const now = Date.now()
+    const todayD = startOfDayTs(now)
+    const weekStart = startOfWeekTs(now)
+    store.addTodo({ title: '今天的事', timeType: 'date', startAt: todayD })
+    store.addTodo({ title: '周末安排', timeType: 'datetime', startAt: weekStart + 6 * DAY_MS + 10 * 3600000 })
+    const { w } = mountHome()
+    await nextTick()
+    expect(w.text()).toContain('今天的事')
+    expect(w.text()).not.toContain('周末安排')
+    const segs = w.findAll('.seg-item')
+    const weekBtn = segs.find((b) => b.text() === '本周')
+    await weekBtn.trigger('click')
+    await nextTick()
+    expect(w.text()).toContain('周末安排')
+    const monthBtn = segs.find((b) => b.text() === '本月')
+    await monthBtn.trigger('click')
+    await nextTick()
+    expect(w.text()).toContain('周末安排')
+    w.unmount()
   })
 
   it('项目进度卡片显示进度', async () => {
