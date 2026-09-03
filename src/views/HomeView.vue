@@ -32,8 +32,11 @@
             </button>
             <div class="h-row-main" @click="gotoRow(row)">
               <span class="h-row-title" :class="{ done: row.done }">{{ row.title }}</span>
-              <span v-if="row.timeText" class="time-mini muted">{{ row.timeText }}</span>
-              <span v-if="row.projectName" class="proj-tag">{{ row.projectName }}</span>
+              <span class="row gap6 wrap row-meta">
+                <span v-if="row.timeText" class="time-mini muted">{{ row.timeText }}</span>
+                <span v-if="row.projectName" class="proj-tag">{{ row.projectName }}</span>
+                <TagChips v-if="row.tagIds && row.tagIds.length" :tag-ids="row.tagIds" />
+              </span>
             </div>
             <button
               type="button"
@@ -204,6 +207,7 @@ import { fmtFullDate, todoTimeText, fmtFocusMinute, deadlineText } from '../form
 import Icon from '../components/ui/Icon.vue'
 import SegControl from '../components/ui/SegControl.vue'
 import ProgressBar from '../components/ui/ProgressBar.vue'
+import TagChips from '../components/ui/TagChips.vue'
 import CheckinRecordModal from '../components/checkin/CheckinRecordModal.vue'
 import { showToast, randomMotivation, fireConfetti } from '../ui.js'
 
@@ -234,19 +238,26 @@ function cardStyle(key) {
     s.zIndex = 3
     s.position = 'relative'
   }
+  // 落位槽提示：目标位置前一张卡底部亮色指示（其它卡不移动）
+  if (cardDragging && draggingKey.value !== key && hintKey.value === key) {
+    s.boxShadow = 'inset 0 -6px 0 var(--accent)'
+  }
   return s
 }
 
 let cardTimer = null
 let cardDragging = false
 let cardDownIdx = -1
+let cardFinal = -1
 let downY = 0
 const draggingKey = ref(null)
 const dragY = ref(0)
+const hintKey = ref(null)
 
 function dragStart(key, e) {
   downY = e.clientY
   cardDownIdx = cardOrder.value.indexOf(key)
+  cardFinal = cardDownIdx
   draggingKey.value = key
   dragY.value = 0
   clearTimeout(cardTimer)
@@ -261,27 +272,30 @@ function onCardMove(e) {
   const grid = homeGridRef.value
   const unit = grid && grid.clientHeight ? grid.clientHeight / cardOrder.value.length : 180
   const delta = e.clientY - downY
-  let curIdx = cardOrder.value.indexOf(draggingKey.value)
-  const target = Math.max(0, Math.min(cardOrder.value.length - 1, curIdx + Math.round(delta / unit)))
-  if (target !== curIdx) {
-    const arr = [...cardOrder.value]
-    const [item] = arr.splice(curIdx, 1)
-    arr.splice(target, 0, item)
-    cardOrder.value = arr
-    curIdx = target
-  }
-  dragY.value = delta - (curIdx - cardDownIdx) * unit
+  dragY.value = delta
+  // 只移动被拖卡片，其它卡片原地不动；仅更新落位目标
+  cardFinal = Math.max(0, Math.min(cardOrder.value.length, cardDownIdx + Math.round(delta / unit)))
+  const before = cardFinal - 1
+  hintKey.value = before >= 0 ? cardOrder.value[before] : null
 }
 
 function onCardUp() {
   clearTimeout(cardTimer)
   if (cardDragging) {
     cardDragging = false
-    store.setSetting('homeOrder', cardOrder.value)
+    const key = draggingKey.value
+    if (key) {
+      const arr = cardOrder.value.filter((k) => k !== key)
+      arr.splice(Math.min(cardFinal, arr.length), 0, key)
+      cardOrder.value = arr
+      store.setSetting('homeOrder', arr)
+    }
   }
   draggingKey.value = null
   dragY.value = 0
+  hintKey.value = null
   cardDownIdx = -1
+  cardFinal = -1
 }
 
 onMounted(() => {
@@ -345,6 +359,7 @@ const todayList = computed(() => {
       id: t.id,
       projectId: t.projectId || null,
       projectName: proj ? proj.name : '',
+      tagIds: t.tagIds || [],
       title: t.title,
       done: t.completed,
       timeText: todoTimeText(t),

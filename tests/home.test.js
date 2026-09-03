@@ -59,6 +59,20 @@ describe('首页摘要', () => {
     w.unmount()
   })
 
+  it('今日任务行同时显示普通待办的标签与项目任务的项目名', async () => {
+    const d = startOfDayTs(Date.now())
+    const tg = store.addTag({ name: '学习', color: '#0EA5E9' })
+    store.addTodo({ title: '带标签任务', timeType: 'date', startAt: d, tagIds: [tg.id] })
+    const p = store.addProject({ name: '某个项目' })
+    store.addSubTask({ projectId: p.id, name: '项目小任务', dueAt: d + 9 * 3600000, tagIds: [tg.id] })
+    const { w } = mountHome()
+    await nextTick()
+    expect(w.text()).toContain('带标签任务')
+    expect(w.text()).toContain('学习') // 普通待办的标签 chip
+    expect(w.text()).toContain('某个项目') // 项目任务的归属
+    w.unmount()
+  })
+
   it('勾选今日待办任务完成', async () => {
     const d = startOfDayTs(Date.now())
     const t = store.addTodo({ title: '完成它', timeType: 'date', startAt: d })
@@ -86,6 +100,8 @@ describe('首页摘要', () => {
       await nextTick()
       const firstCard = w.findAll('.h-card')[0]
       expect(firstCard.attributes('style')).toContain('translateY(')
+      // 拖动中：其它卡片不移动、顺序未持久化
+      expect(store.state.settings.homeOrder[0]).toBe('todayTodos')
       window.dispatchEvent(new MouseEvent('pointerup'))
       await nextTick()
       // 板块顺序已重排：原第 1 块被移到后面，且持久化到 settings

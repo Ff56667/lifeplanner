@@ -168,6 +168,9 @@ describe('导航框架', () => {
       const dragTab = w.find('.nav-tab.is-drag')
       expect(dragTab.exists()).toBe(true)
       expect(dragTab.attributes('style')).toContain('translateX(')
+      // 拖动中：其它标签不移动、顺序未持久化，出现落位槽
+      expect(w.find('.drop-slot').exists()).toBe(true)
+      expect(store.state.settings.navOrder[0]).toBe('home')
       window.dispatchEvent(new MouseEvent('pointerup'))
       await nextTick()
       expect(store.state.settings.navOrder[0]).toBe('todos')

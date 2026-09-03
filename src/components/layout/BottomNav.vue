@@ -1,22 +1,24 @@
 <template>
   <nav ref="navRef" class="navbar" :class="{ sorting: reorder }">
-    <button
-      v-for="(key, idx) in orders"
-      :key="key"
-      type="button"
-      class="nav-tab"
-      :class="{ active: isActive(key), 'is-drag': reorder && idx === cur }"
-      :style="tabStyle(key)"
-      @pointerdown="onPointerDown(key, idx, $event)"
-      @click="onClick(key)"
-    >
-      <span class="nav-icon">
-        <Icon :name="iconOf(key)" :size="21" />
-        <i v-if="reorder && idx === cur" class="grab-dot" />
-      </span>
-      <span class="nav-label">{{ labelOf(key) }}</span>
-    </button>
-    <span v-if="reorder" class="sort-hint">松开保存顺序</span>
+    <template v-for="(key, idx) in orders" :key="key">
+      <span v-if="reorder && dropIdx === idx" class="drop-slot" />
+      <button
+        type="button"
+        class="nav-tab"
+        :class="{ active: isActive(key), 'is-drag': reorder && draggingKey === key }"
+        :style="tabStyle(key)"
+        @pointerdown="onPointerDown(key, idx, $event)"
+        @click="onClick(key)"
+      >
+        <span class="nav-icon">
+          <Icon :name="iconOf(key)" :size="21" />
+          <i v-if="reorder && draggingKey === key" class="grab-dot" />
+        </span>
+        <span class="nav-label">{{ labelOf(key) }}</span>
+      </button>
+    </template>
+    <span v-if="reorder && dropIdx === orders.length" class="drop-slot" />
+    <span v-if="reorder" class="sort-hint">松开落位 · 其它标签不移动</span>
   </nav>
 </template>
 
@@ -43,14 +45,15 @@ const orders = ref([...DEFAULT_ORDER])
 
 function syncOrder() {
   const saved = (store.state.settings.navOrder || []).filter((k) => TAB_META[k])
-  const merged = [...new Set([...saved, ...DEFAULT_ORDER])]
-  orders.value = merged
+  orders.value = [...new Set([...saved, ...DEFAULT_ORDER])]
 }
 syncOrder()
 
 const reorder = ref(false)
-const cur = ref(null)
+const draggingKey = ref(null)
 const dragOffsetX = ref(0)
+const dropIdx = ref(-1)
+
 let downX = 0
 let downIdx = -1
 let timer = null
@@ -69,7 +72,7 @@ function isActive(k) {
 }
 
 function tabStyle(key) {
-  if (reorder.value && cur.value != null && orders.value[cur.value] === key) {
+  if (reorder.value && draggingKey.value === key) {
     return { transform: `translateX(${dragOffsetX.value}px)`, transition: 'none', zIndex: 3, position: 'relative' }
   }
   return undefined
@@ -79,8 +82,9 @@ function onPointerDown(key, idx, e) {
   if (!e.isPrimary && e.isPrimary !== undefined) return
   downX = e.clientX
   downIdx = idx
-  cur.value = idx
+  draggingKey.value = key
   dragOffsetX.value = 0
+  dropIdx.value = idx
   clearTimeout(timer)
   timer = setTimeout(() => {
     reorder.value = true
@@ -88,46 +92,44 @@ function onPointerDown(key, idx, e) {
 }
 
 function onPointerMove(e) {
-  if (!reorder.value || cur.value == null) return
+  if (!reorder.value || draggingKey.value == null) return
   e.preventDefault()
   const unit = navRef.value && navRef.value.clientWidth ? navRef.value.clientWidth / orders.value.length : 90
   const delta = e.clientX - downX
-  const target = Math.max(0, Math.min(orders.value.length - 1, cur.value + Math.round(delta / unit)))
-  if (target !== cur.value) {
-    const arr = [...orders.value]
-    const [item] = arr.splice(cur.value, 1)
-    arr.splice(target, 0, item)
-    orders.value = arr
-    cur.value = target
-  }
-  dragOffsetX.value = delta - (cur.value - downIdx) * unit
+  dragOffsetX.value = delta
+  // 只移动被拖项；其它项原地不动，仅更新目标槽
+  dropIdx.value = Math.max(0, Math.min(orders.value.length, downIdx + Math.round(delta / unit)))
 }
 
 function onPointerUp() {
   clearTimeout(timer)
   if (reorder.value) {
     reorder.value = false
+    const key = draggingKey.value
+    if (key) {
+      const arr = orders.value.filter((k) => k !== key)
+      arr.splice(Math.min(dropIdx.value, arr.length), 0, key)
+      orders.value = arr
+      store.setSetting('navOrder', arr)
+    }
     ignoreClick = true
-    store.setSetting('navOrder', orders.value)
   }
+  draggingKey.value = null
   dragOffsetX.value = 0
-  cur.value = null
+  dropIdx.value = -1
 }
 
 function onMoveHandler(e) {
   onPointerMove(e)
 }
-
 function onUpHandler() {
   onPointerUp()
 }
-
 function bindWindow() {
   window.addEventListener('pointermove', onMoveHandler, { passive: false })
   window.addEventListener('pointerup', onUpHandler)
   window.addEventListener('pointercancel', onUpHandler)
 }
-
 function unbindWindow() {
   window.removeEventListener('pointermove', onMoveHandler)
   window.removeEventListener('pointerup', onUpHandler)
@@ -140,15 +142,10 @@ function onClick(key) {
     return
   }
   const to = TAB_META[key] ? TAB_META[key].to : '/'
-  if (to === '/') {
-    if (route.path !== '/') router.push(to)
-  } else {
-    router.push(to)
-  }
+  router.push(to)
 }
 
 onMounted(bindWindow)
-
 onBeforeUnmount(() => {
   clearTimeout(timer)
   unbindWindow()
@@ -171,11 +168,33 @@ onBeforeUnmount(() => {
 }
 
 .navbar.sorting {
-  background: color-mix(in srgb, var(--primary) 14%, var(--card));
+  background: color-mix(in srgb, var(--primary) 16%, var(--card));
+}
+
+.drop-slot {
+  width: 3px;
+  align-self: center;
+  height: 46%;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--card) 70%, transparent);
+  flex: none;
+  animation: pulse-slot 0.9s ease infinite;
+}
+
+@keyframes pulse-slot {
+  0%,
+  100% {
+    opacity: 0.9;
+  }
+  50% {
+    opacity: 0.45;
+  }
 }
 
 .nav-tab {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
