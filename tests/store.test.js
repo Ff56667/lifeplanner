@@ -335,7 +335,7 @@ describe('设置与持久化', () => {
     const { store } = makeStore()
     store.setSetting('theme', 'fog')
     expect(store.state.settings.theme).toBe('fog')
-    expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#DDE7F0')
+    expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#E3EBF2')
     store.setSetting('badKey', 1)
     expect(store.state.settings.badKey).toBeUndefined()
   })
