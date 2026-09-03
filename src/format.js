@@ -1,4 +1,4 @@
-import { fmtTime, fmtDate, startOfDayTs, DAY_MS } from './utils/date.js'
+import { fmtTime, fmtDate, startOfDayTs, endOfDayTs, DAY_MS } from './utils/date.js'
 
 export function shortDate(ts) {
   const d = new Date(ts)
@@ -63,6 +63,17 @@ export function fileDateStamp() {
   const d = new Date()
   const p = (n) => String(n).padStart(2, '0')
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`
+}
+
+export function countdownText(endTs, nowTs = Date.now()) {
+  if (endTs == null) return ''
+  const today = startOfDayTs(nowTs)
+  const endDay = startOfDayTs(endTs)
+  if (today > endDay) return '已结束'
+  const days = Math.round((endDay - today) / DAY_MS)
+  if (days === 0) return '今天结束'
+  if (days === 1) return '明天结束'
+  return `剩 ${days} 天`
 }
 
 export function recurText(recurrence) {

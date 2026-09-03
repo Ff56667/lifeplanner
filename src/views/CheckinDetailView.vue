@@ -10,6 +10,7 @@
             <template v-if="checkin.endDate">· {{ fmtDate(checkin.endDate) }} 截止</template>
             <template v-else>· 永久</template>
           </p>
+          <span v-if="checkin.endDate" class="cdown" :class="{ over: countdownText(checkin.endDate).startsWith('已结束') }">{{ countdownText(checkin.endDate) }}</span>
         </div>
         <div class="row gap6">
           <button type="button" class="btn btn-primary btn-sm check-now" @click="doCheckin($event.currentTarget)">
@@ -99,6 +100,7 @@ import {
   checkinActive,
 } from '../selectors.js'
 import { fmtDateTime, fmtDate, startOfDayTs, DAY_MS } from '../utils/date.js'
+import { countdownText } from '../format.js'
 import { askConfirm, showToast, randomMotivation, fireConfetti } from '../ui.js'
 import Icon from '../components/ui/Icon.vue'
 import SegControl from '../components/ui/SegControl.vue'
@@ -205,6 +207,21 @@ async function doDelete() {
 
 .c-meta {
   margin: 3px 0 0;
+}
+
+.cdown {
+  align-self: flex-start;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  border-radius: 999px;
+  padding: 3px 12px;
+}
+
+.cdown.over {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
 
 .icon-btn.danger {

@@ -208,6 +208,20 @@ describe('CheckinsView', () => {
     w.unmount()
   })
 
+  it('带结束日期的项目显示倒计时/已结束徽章', async () => {
+    const today = startOfDayTs(Date.now())
+    store.addCheckin({ name: '限时挑战', dailyTargetCount: 1, endDate: today + 3 * DAY_MS })
+    store.addCheckin({ name: '已过期项目', dailyTargetCount: 1, endDate: today - DAY_MS })
+    store.addCheckin({ name: '永久项目', dailyTargetCount: 1 })
+    const w = mountView()
+    await nextTick()
+    expect(w.text()).toContain('剩 3 天')
+    expect(w.text()).toContain('已结束')
+    const cdowns = w.findAll('.cdown')
+    expect(cdowns).toHaveLength(2) // 永久项目不显示倒计时
+    w.unmount()
+  })
+
   it('已结束项目禁用打卡按钮', async () => {
     store.addCheckin({ name: '旧习惯', dailyTargetCount: 1, endDate: startOfDayTs(Date.now()) - DAY_MS })
     const w = mountView()

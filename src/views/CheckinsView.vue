@@ -35,6 +35,7 @@
               </template>
               <span v-if="it.streak">· 连续 {{ it.streak }} 天</span>
               <span v-if="it.checkin.endDate">· 至 {{ fmtDate(it.checkin.endDate) }}</span>
+              <span v-if="it.checkin.endDate" class="cdown" :class="{ over: countdownText(it.checkin.endDate).startsWith('已结束') }">{{ countdownText(it.checkin.endDate) }}</span>
             </div>
             <div class="progress-row row gap8">
               <ProgressBar :value="todayPct(it)" />
@@ -76,6 +77,7 @@ import { useRouter } from 'vue-router'
 import { store } from '../store.js'
 import { checkinTodayList, checkinTodayProgressText } from '../selectors.js'
 import { fmtDate } from '../utils/date.js'
+import { countdownText } from '../format.js'
 import Icon from '../components/ui/Icon.vue'
 import ProgressBar from '../components/ui/ProgressBar.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
@@ -206,6 +208,20 @@ function onRecorded() {
   background: color-mix(in srgb, var(--success) 14%, transparent);
   border-radius: 999px;
   padding: 2px 9px;
+}
+
+.cdown {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  border-radius: 999px;
+  padding: 1px 9px;
+}
+
+.cdown.over {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
 
 .exp-badge {
