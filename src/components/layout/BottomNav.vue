@@ -1,30 +1,144 @@
 <template>
-  <nav class="navbar">
-    <RouterLink v-for="tab in tabs" :key="tab.to" :to="tab.to" class="nav-tab" :class="{ active: isActive(tab.to) }">
-      <Icon :name="tab.icon" :size="21" />
-      <span class="nav-label">{{ tab.label }}</span>
-    </RouterLink>
+  <nav ref="navRef" class="navbar" :class="{ sorting: reorder }">
+    <button
+      v-for="(key, idx) in orders"
+      :key="key"
+      type="button"
+      class="nav-tab"
+      :class="{ active: isActive(key), 'is-drag': reorder && idx === cur }"
+      @pointerdown="onPointerDown(key, idx, $event)"
+      @click="onClick(key)"
+    >
+      <span class="nav-icon">
+        <Icon :name="iconOf(key)" :size="21" />
+        <i v-if="reorder && idx === cur" class="grab-dot" />
+      </span>
+      <span class="nav-label">{{ labelOf(key) }}</span>
+    </button>
+    <span v-if="reorder" class="sort-hint">松开保存顺序</span>
   </nav>
 </template>
 
 <script setup>
-import { useRoute } from 'vue-router'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { store } from '../../store.js'
 import Icon from '../ui/Icon.vue'
 
 const route = useRoute()
+const router = useRouter()
 
-const tabs = [
-  { to: '/', label: '首页', icon: 'home', exact: true },
-  { to: '/todos', label: '待办', icon: 'todo' },
-  { to: '/projects', label: '项目', icon: 'briefcase' },
-  { to: '/calendar', label: '日历', icon: 'calendar' },
-  { to: '/checkins', label: '打卡', icon: 'checkCircle' },
-]
+const TAB_META = {
+  home: { label: '首页', icon: 'home', to: '/' },
+  todos: { label: '待办', icon: 'todo', to: '/todos' },
+  projects: { label: '项目', icon: 'briefcase', to: '/projects' },
+  calendar: { label: '日历', icon: 'calendar', to: '/calendar' },
+  checkins: { label: '打卡', icon: 'checkCircle', to: '/checkins' },
+}
+const DEFAULT_ORDER = ['home', 'todos', 'projects', 'calendar', 'checkins']
 
-function isActive(to) {
+const navRef = ref(null)
+const orders = ref([...DEFAULT_ORDER])
+
+function syncOrder() {
+  const saved = (store.state.settings.navOrder || []).filter((k) => TAB_META[k])
+  const merged = [...new Set([...saved, ...DEFAULT_ORDER])]
+  orders.value = merged
+}
+syncOrder()
+
+const reorder = ref(false)
+const cur = ref(null)
+let downX = 0
+let timer = null
+let ignoreClick = false
+
+function iconOf(k) {
+  return TAB_META[k] ? TAB_META[k].icon : 'more'
+}
+function labelOf(k) {
+  return TAB_META[k] ? TAB_META[k].label : k
+}
+function isActive(k) {
+  const to = TAB_META[k] ? TAB_META[k].to : '/'
   if (to === '/') return route.path === '/'
   return route.path.startsWith(to)
 }
+
+function onPointerDown(key, idx, e) {
+  if (!e.isPrimary && e.isPrimary !== undefined) return
+  downX = e.clientX
+  cur.value = idx
+  clearTimeout(timer)
+  timer = setTimeout(() => {
+    reorder.value = true
+  }, 420)
+}
+
+function onPointerMove(e) {
+  if (!reorder.value || cur.value == null) return
+  e.preventDefault()
+  const unit = navRef.value && navRef.value.clientWidth ? navRef.value.clientWidth / orders.value.length : 90
+  const delta = e.clientX - downX
+  const target = Math.max(0, Math.min(orders.value.length - 1, cur.value + Math.round(delta / unit)))
+  if (target !== cur.value) {
+    const arr = [...orders.value]
+    const [item] = arr.splice(cur.value, 1)
+    arr.splice(target, 0, item)
+    orders.value = arr
+    cur.value = target
+  }
+}
+
+function onPointerUp() {
+  clearTimeout(timer)
+  if (reorder.value) {
+    reorder.value = false
+    ignoreClick = true
+    store.setSetting('navOrder', orders.value)
+  }
+  cur.value = null
+}
+
+function onMoveHandler(e) {
+  onPointerMove(e)
+}
+
+function onUpHandler() {
+  onPointerUp()
+}
+
+function bindWindow() {
+  window.addEventListener('pointermove', onMoveHandler, { passive: false })
+  window.addEventListener('pointerup', onUpHandler)
+  window.addEventListener('pointercancel', onUpHandler)
+}
+
+function unbindWindow() {
+  window.removeEventListener('pointermove', onMoveHandler)
+  window.removeEventListener('pointerup', onUpHandler)
+  window.removeEventListener('pointercancel', onUpHandler)
+}
+
+function onClick(key) {
+  if (ignoreClick) {
+    ignoreClick = false
+    return
+  }
+  const to = TAB_META[key] ? TAB_META[key].to : '/'
+  if (to === '/') {
+    if (route.path !== '/') router.push(to)
+  } else {
+    router.push(to)
+  }
+}
+
+onMounted(bindWindow)
+
+onBeforeUnmount(() => {
+  clearTimeout(timer)
+  unbindWindow()
+})
 </script>
 
 <style scoped>
@@ -39,6 +153,11 @@ function isActive(to) {
   border-top: 1px solid var(--line);
   display: flex;
   padding-bottom: env(safe-area-inset-bottom);
+  touch-action: pan-y;
+}
+
+.navbar.sorting {
+  background: color-mix(in srgb, var(--primary) 14%, var(--card));
 }
 
 .nav-tab {
@@ -49,15 +168,64 @@ function isActive(to) {
   justify-content: center;
   gap: 2px;
   color: var(--text-dim);
-  transition: color 0.15s ease;
+  transition: color 0.15s ease, transform 0.12s ease;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  position: relative;
 }
 
 .nav-tab.active {
   color: var(--primary-deep);
 }
 
+.nav-tab.is-drag {
+  transform: scale(1.12);
+  color: var(--accent-deep);
+}
+
+.nav-icon {
+  position: relative;
+  display: inline-flex;
+}
+
+.grab-dot {
+  position: absolute;
+  top: -3px;
+  right: -5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 0.8s ease infinite;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.6);
+    opacity: 0.5;
+  }
+}
+
 .nav-label {
   font-size: 11px;
   font-weight: 600;
+}
+
+.sort-hint {
+  position: absolute;
+  top: -26px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--text);
+  color: #fff;
+  font-size: 11.5px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
 }
 </style>

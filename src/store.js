@@ -15,6 +15,8 @@ export function defaultState() {
       pomodoroFocusMin: 25,
       pomodoroBreakMin: 5,
       dailyFocusGoalMin: 120,
+      navOrder: ['home', 'todos', 'projects', 'calendar', 'checkins'],
+      homeOrder: ['todayTodos', 'projects', 'focus', 'checkins', 'dueSoon', 'reviews'],
     },
     tags: [],
     todos: [],
@@ -33,7 +35,7 @@ const SUBTASK_PATCH_KEYS = ['name', 'status', 'dueAt', 'onHome', 'tagIds', 'esti
 const CHECKIN_PATCH_KEYS = ['name', 'unit', 'dailyTargetCount', 'fixedDurationMin', 'startDate', 'endDate', 'rule', 'countUnlimited']
 const REVIEW_PATCH_KEYS = ['type', 'periodDate', 'fields']
 const TAG_PATCH_KEYS = ['name', 'color']
-const SETTINGS_KEYS = ['theme', 'pomodoroFocusMin', 'pomodoroBreakMin', 'dailyFocusGoalMin']
+const SETTINGS_KEYS = ['theme', 'pomodoroFocusMin', 'pomodoroBreakMin', 'dailyFocusGoalMin', 'navOrder', 'homeOrder']
 
 function patch(obj, patchObj, keys) {
   for (const k of keys) {

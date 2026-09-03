@@ -1,6 +1,7 @@
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
+import { store, defaultState } from '../src/store.js'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import Icon from '../src/components/ui/Icon.vue'
 import SegControl from '../src/components/ui/SegControl.vue'
@@ -145,6 +146,32 @@ describe('导航框架', () => {
     expect(labels).toEqual(['首页', '待办', '项目', '日历', '打卡'])
     const active = w.findAll('.nav-tab').find((n) => n.classes().includes('active'))
     expect(active.text()).toContain('待办')
+  })
+
+  it('长按后拖动可调整导航顺序并持久化', async () => {
+    vi.useFakeTimers()
+    try {
+      store._replace(defaultState())
+      const router = createRouter({ history: createMemoryHistory(), routes: stubRoutes() })
+      router.push('/')
+      await router.isReady()
+      const w = mount(BottomNav, { global: { plugins: [router] } })
+      await nextTick()
+      expect(w.findAll('.nav-label')[0].text()).toBe('首页')
+      const first = w.findAll('.nav-tab')[0]
+      first.element.dispatchEvent(new MouseEvent('pointerdown', { clientX: 10, clientY: 10, bubbles: true }))
+      vi.advanceTimersByTime(500) // 超过长按阈值进入排序模式
+      await nextTick()
+      expect(w.find('.navbar').classes()).toContain('sorting')
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 290 }))
+      window.dispatchEvent(new MouseEvent('pointerup'))
+      await nextTick()
+      expect(store.state.settings.navOrder[0]).toBe('todos')
+      expect(w.findAll('.nav-label')[0].text()).toBe('待办')
+      w.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('首页 Tab 仅在精确 / 时激活', async () => {
