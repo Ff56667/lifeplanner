@@ -1,6 +1,6 @@
 <template>
   <div class="task-node">
-    <div class="task-row" :class="{ done: todo.completed, overdue: isOverdue }" :style="{ paddingLeft: 6 + depth * 16 + 'px' }" draggable="true" @dragstart="onDragStart($event)" @dragover.prevent="onDragOver" @drop.prevent="onDrop($event)">
+    <div class="task-row" :class="{ done: todo.completed, overdue: isOverdue }" :style="{ paddingLeft: 6 + depth * 16 + 'px' }" :draggable="dragEnabled" @dragstart="onDragStart($event)" @dragover.prevent="onDragOver" @drop.prevent="onDrop($event)">
       <span v-if="todo.priority" class="pri-bar" :class="'pri-' + todo.priority" />
       <button v-if="hasChildren" type="button" class="mini chev" :aria-label="expanded ? '折叠' : '展开'" @click.stop="expanded = !expanded">
         <Icon :name="expanded ? 'chevronDown' : 'chevronRight'" :size="14" />
@@ -37,7 +37,7 @@
     </div>
 
     <div v-if="expanded && hasChildren" class="children">
-      <TaskItem v-for="c in children" :key="c.id" :todo="c" :depth="depth + 1" @open="$emit('open', $event)" @focus="$emit('focus', $event)" />
+      <TaskItem v-for="c in children" :key="c.id" :todo="c" :depth="depth + 1" :sort-mode="sortMode" :drag-enabled="dragEnabled" @open="$emit('open', $event)" @focus="$emit('focus', $event)" />
     </div>
   </div>
 </template>
@@ -45,7 +45,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { store } from '../../store.js'
-import { todoChildren, subtreeStats, todoOverdue } from '../../selectors.js'
+import { todoChildren, subtreeStats, todoOverdue, compareTasksByMode } from '../../selectors.js'
 import { todoTimeText } from '../../format.js'
 import Icon from '../ui/Icon.vue'
 import TagChips from '../ui/TagChips.vue'
@@ -55,13 +55,19 @@ defineOptions({ name: 'TaskItem' })
 const props = defineProps({
   todo: { type: Object, required: true },
   depth: { type: Number, default: 0 },
+  sortMode: { type: String, default: 'custom' },
+  dragEnabled: { type: Boolean, default: true },
 })
 
 defineEmits(['open', 'focus'])
 
 const expanded = ref(true)
 
-const children = computed(() => todoChildren(store.state.todos, props.todo.id))
+const children = computed(() => {
+  const list = todoChildren(store.state.todos, props.todo.id)
+  if (props.sortMode !== 'custom') list.sort((a, b) => compareTasksByMode(a, b, props.sortMode))
+  return list
+})
 const hasChildren = computed(() => children.value.length > 0)
 const stats = computed(() => subtreeStats(store.state.todos, props.todo.id))
 const canOneKeyDone = computed(() => stats.value.allDone && !props.todo.completed)

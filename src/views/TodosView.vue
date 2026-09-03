@@ -16,6 +16,11 @@
       </div>
       <div class="row gap8 tabs-row">
         <SegControl :model-value="viewTab" :options="tabOptions" @update:model-value="onSwitchTab" />
+        <select v-model="sortMode" class="select select-sm" title="排序方式">
+          <option value="custom">自定义顺序</option>
+          <option value="time">按时间</option>
+          <option value="priority">按重要程度</option>
+        </select>
         <span class="muted count-text">{{ visibleCount }} 项</span>
       </div>
       <div v-if="tabTodos.length" class="row gap8 filters">
@@ -33,7 +38,7 @@
 
     <div class="list-wrap card">
       <template v-if="roots.length">
-        <TaskItem v-for="r in roots" :key="r.id" :todo="r" :depth="0" @open="openDrawer" @focus="startFocus" />
+        <TaskItem v-for="r in roots" :key="r.id" :todo="r" :depth="0" :sort-mode="sortMode" :drag-enabled="sortMode === 'custom'" @open="openDrawer" @focus="startFocus" />
       </template>
       <EmptyState v-else-if="!store.state.todos.length" icon="todo" text="还没有任务" hint="点「新建任务」开始计划今天">
         <button type="button" class="btn btn-primary" style="margin-top: 14px" @click="openNew">
@@ -79,7 +84,7 @@
 import { ref, computed, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { store } from '../store.js'
-import { selectDueTodos, todoRoots, visibleTreeSet } from '../selectors.js'
+import { selectDueTodos, todoRoots, visibleTreeSet, compareTasksByMode } from '../selectors.js'
 import { startOfDayTs } from '../utils/date.js'
 import Icon from '../components/ui/Icon.vue'
 import SegControl from '../components/ui/SegControl.vue'
@@ -92,6 +97,7 @@ import TaskDrawer from '../components/todo/TaskDrawer.vue'
 const router = useRouter()
 
 const viewTab = ref('mine')
+const sortMode = ref('custom')
 const tabOptions = [
   { label: '我的任务', value: 'mine' },
   { label: '项目任务', value: 'projects' },
@@ -162,7 +168,7 @@ const hits = computed(() => {
 
 const visible = computed(() => visibleTreeSet(tabTodos.value, hits.value))
 
-const roots = computed(() => todoRoots(tabTodos.value).filter((r) => visible.value.has(r.id)))
+const roots = computed(() => todoRoots(tabTodos.value).filter((r) => visible.value.has(r.id)).sort((a, b) => compareTasksByMode(a, b, sortMode.value)))
 
 const visibleCount = computed(() => roots.value.length)
 

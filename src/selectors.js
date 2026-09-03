@@ -56,6 +56,26 @@ export function todoRoots(todos) {
   return todos.filter((t) => !t.parentId).sort((a, b) => (a.order || 0) - (b.order || 0))
 }
 
+export const PRIORITY_WEIGHT = { high: 0, medium: 1, low: 2, none: 3 }
+
+// 排序模式：custom(手拖顺序) / time(时间，无时间最后) / priority(高→中→低→无)
+export function compareTasksByMode(a, b, mode) {
+  if (mode !== 'time' && mode !== 'priority') return (a.order || 0) - (b.order || 0)
+  const da = a.completed ? 1 : 0
+  const db = b.completed ? 1 : 0
+  if (da !== db) return da - db
+  const at = a.startAt == null ? Infinity : a.startAt
+  const bt = b.startAt == null ? Infinity : b.startAt
+  if (mode === 'priority') {
+    const diff = PRIORITY_WEIGHT[a.priority || 'none'] - PRIORITY_WEIGHT[b.priority || 'none']
+    if (diff) return diff
+    if (at !== bt) return at - bt
+    return (a.order || 0) - (b.order || 0)
+  }
+  if (at !== bt) return at - bt
+  return (a.order || 0) - (b.order || 0)
+}
+
 export function todoChildren(todos, parentId) {
   return todos.filter((t) => t.parentId === parentId).sort((a, b) => (a.order || 0) - (b.order || 0))
 }

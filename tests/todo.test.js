@@ -322,6 +322,39 @@ describe('TodosView 列表与筛选', () => {
     return { w: mount(TodosView, { global: { plugins: [router] } }), router }
   }
 
+  it('排序选项：自定义/按时间/按重要程度', async () => {
+    const d = dayStart()
+    // A order 0、无优先级、后天；B order 1、高优先级、今天；C order 2、中优先级、无时间
+    store.addTodo({ title: 'A晚而无优先级', timeType: 'date', startAt: d + 2 * DAY_MS })
+    store.addTodo({ title: 'B早而高优先级', timeType: 'date', startAt: d, priority: 'high' })
+    store.addTodo({ title: 'C中优先级无时间', priority: 'medium' })
+    const { w } = mountView()
+    const sel = w.find('select')
+    const titles = () => w.findAll('.task-row').map((r) => r.text())
+    // 默认自定义：按创建顺序
+    expect(titles()[0]).toContain('A晚而无优先级')
+    expect(titles()[2]).toContain('C中优先级无时间')
+    // 按时间：B 最早在前，无时间的 C 沉底
+    sel.element.value = 'time'
+    await sel.trigger('change')
+    expect(titles()[0]).toContain('B早而高优先级')
+    expect(titles()[1]).toContain('A晚而无优先级')
+    expect(titles()[2]).toContain('C中优先级无时间')
+    // 非自定义模式禁用拖拽
+    expect(w.findAll('.task-row')[0].element.getAttribute('draggable')).toBe('false')
+    // 按重要程度：高 > 中 > 无
+    sel.element.value = 'priority'
+    await sel.trigger('change')
+    expect(titles()[0]).toContain('B早而高优先级')
+    expect(titles()[1]).toContain('C中优先级无时间')
+    expect(titles()[2]).toContain('A晚而无优先级')
+    // 回到自定义顺序恢复拖拽
+    sel.element.value = 'custom'
+    await sel.trigger('change')
+    expect(w.findAll('.task-row')[0].element.getAttribute('draggable')).toBe('true')
+    w.unmount()
+  })
+
   it('展示树形任务与空状态', () => {
     const { w } = mountView()
     expect(w.text()).toContain('还没有任务')
