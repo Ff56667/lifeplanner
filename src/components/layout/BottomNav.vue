@@ -6,6 +6,7 @@
       type="button"
       class="nav-tab"
       :class="{ active: isActive(key), 'is-drag': reorder && idx === cur }"
+      :style="tabStyle(key)"
       @pointerdown="onPointerDown(key, idx, $event)"
       @click="onClick(key)"
     >
@@ -49,7 +50,9 @@ syncOrder()
 
 const reorder = ref(false)
 const cur = ref(null)
+const dragOffsetX = ref(0)
 let downX = 0
+let downIdx = -1
 let timer = null
 let ignoreClick = false
 
@@ -65,10 +68,19 @@ function isActive(k) {
   return route.path.startsWith(to)
 }
 
+function tabStyle(key) {
+  if (reorder.value && cur.value != null && orders.value[cur.value] === key) {
+    return { transform: `translateX(${dragOffsetX.value}px)`, transition: 'none', zIndex: 3, position: 'relative' }
+  }
+  return undefined
+}
+
 function onPointerDown(key, idx, e) {
   if (!e.isPrimary && e.isPrimary !== undefined) return
   downX = e.clientX
+  downIdx = idx
   cur.value = idx
+  dragOffsetX.value = 0
   clearTimeout(timer)
   timer = setTimeout(() => {
     reorder.value = true
@@ -88,6 +100,7 @@ function onPointerMove(e) {
     orders.value = arr
     cur.value = target
   }
+  dragOffsetX.value = delta - (cur.value - downIdx) * unit
 }
 
 function onPointerUp() {
@@ -97,6 +110,7 @@ function onPointerUp() {
     ignoreClick = true
     store.setSetting('navOrder', orders.value)
   }
+  dragOffsetX.value = 0
   cur.value = null
 }
 
@@ -168,7 +182,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   gap: 2px;
   color: var(--text-dim);
-  transition: color 0.15s ease, transform 0.12s ease;
+  transition: color 0.15s ease, transform 0.18s ease;
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
@@ -180,8 +194,8 @@ onBeforeUnmount(() => {
 }
 
 .nav-tab.is-drag {
-  transform: scale(1.12);
   color: var(--accent-deep);
+  filter: drop-shadow(0 4px 8px rgba(15, 23, 42, 0.25));
 }
 
 .nav-icon {

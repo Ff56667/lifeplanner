@@ -228,17 +228,28 @@ function syncCardOrder() {
 syncCardOrder()
 
 function cardStyle(key) {
-  return { order: cardOrder.value.indexOf(key) }
+  const s = { order: cardOrder.value.indexOf(key) }
+  if (draggingKey.value === key) {
+    s.transform = `translateY(${dragY.value}px)`
+    s.transition = 'none'
+    s.zIndex = 3
+    s.position = 'relative'
+  }
+  return s
 }
 
 let cardTimer = null
 let cardDragging = false
-let cardStartIdx = -1
+let cardDownIdx = -1
 let downY = 0
+const draggingKey = ref(null)
+const dragY = ref(0)
 
 function dragStart(key, e) {
   downY = e.clientY
-  cardStartIdx = cardOrder.value.indexOf(key)
+  cardDownIdx = cardOrder.value.indexOf(key)
+  draggingKey.value = key
+  dragY.value = 0
   clearTimeout(cardTimer)
   cardTimer = setTimeout(() => {
     cardDragging = true
@@ -246,19 +257,21 @@ function dragStart(key, e) {
 }
 
 function onCardMove(e) {
-  if (!cardDragging || cardStartIdx < 0) return
+  if (!cardDragging || draggingKey.value == null) return
   e.preventDefault()
   const grid = homeGridRef.value
   const unit = grid && grid.clientHeight ? grid.clientHeight / cardOrder.value.length : 180
   const delta = e.clientY - downY
-  const target = Math.max(0, Math.min(cardOrder.value.length - 1, cardStartIdx + Math.round(delta / unit)))
-  if (target !== cardStartIdx) {
+  let curIdx = cardOrder.value.indexOf(draggingKey.value)
+  const target = Math.max(0, Math.min(cardOrder.value.length - 1, curIdx + Math.round(delta / unit)))
+  if (target !== curIdx) {
     const arr = [...cardOrder.value]
-    const [item] = arr.splice(cardStartIdx, 1)
+    const [item] = arr.splice(curIdx, 1)
     arr.splice(target, 0, item)
     cardOrder.value = arr
-    cardStartIdx = target
+    curIdx = target
   }
+  dragY.value = delta - (curIdx - cardDownIdx) * unit
 }
 
 function onCardUp() {
@@ -267,7 +280,9 @@ function onCardUp() {
     cardDragging = false
     store.setSetting('homeOrder', cardOrder.value)
   }
-  cardStartIdx = -1
+  draggingKey.value = null
+  dragY.value = 0
+  cardDownIdx = -1
 }
 
 onMounted(() => {
@@ -458,6 +473,7 @@ const todayReviewDone = computed(() => reviewsFor(store.state, 'day').some((r) =
   display: flex;
   flex-direction: column;
   gap: 10px;
+  transition: transform 0.18s ease;
 }
 
 .h-head {

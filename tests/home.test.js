@@ -84,6 +84,9 @@ describe('首页摘要', () => {
       vi.advanceTimersByTime(500)
       await nextTick()
       window.dispatchEvent(new MouseEvent('pointermove', { clientY: 400 }))
+      await nextTick()
+      const firstCard = w.findAll('.h-card')[0]
+      expect(firstCard.attributes('style')).toContain('translateY(')
       window.dispatchEvent(new MouseEvent('pointerup'))
       await nextTick()
       // 板块顺序已重排：原第 1 块被移到后面，且持久化到 settings
