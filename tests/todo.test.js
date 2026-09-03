@@ -297,6 +297,20 @@ describe('TodosView 列表与筛选', () => {
     w.unmount()
   })
 
+  it('拖拽任务行改变手动排序', async () => {
+    store.addTodo({ title: '任务A', order: 0 })
+    store.addTodo({ title: '任务B', order: 1 })
+    const w = mountView()
+    const rows = w.findAll('.task-row')
+    expect(w.findAll('.title')[0].text()).toBe('任务A')
+    const dt = { _v: '', setData(_t, v) { this._v = v }, getData() { return this._v }, effectAllowed: '', dropEffect: '' }
+    await rows[1].trigger('dragstart', { dataTransfer: dt })
+    await rows[0].trigger('drop', { dataTransfer: dt })
+    await nextTick()
+    expect(w.findAll('.title')[0].text()).toBe('任务B')
+    w.unmount()
+  })
+
   it('新建按钮打开弹层', async () => {
     const w = mountView()
     await w.find('.btn-primary').trigger('click')

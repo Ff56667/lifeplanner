@@ -145,6 +145,25 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     scheduleSave()
   }
 
+  // 拖拽排序/调整层级：把任务移动到某父级下的某兄弟之前（beforeId 为空则追加到末尾）
+  function moveTodo(draggedId, { parentId = null, beforeId = null } = {}) {
+    const t = state.todos.find((x) => x.id === draggedId)
+    if (!t) return
+    if (parentId && subtreeIds(draggedId).includes(parentId)) return // 不能移动到自己的子树内
+    const targetParent = parentId || null
+    const siblings = state.todos
+      .filter((x) => x.parentId === targetParent && x.id !== draggedId)
+      .sort((a, b) => (a.order || 0) - (b.order || 0))
+    let idx = beforeId ? siblings.findIndex((s) => s.id === beforeId) : siblings.length
+    if (idx < 0) idx = siblings.length
+    siblings.splice(idx, 0, t)
+    siblings.forEach((s, i) => {
+      s.order = i
+    })
+    t.parentId = targetParent
+    scheduleSave()
+  }
+
   function spawnRecurring(t) {
     const rec = t.recurrence
     if (!rec || t.startAt == null) return
@@ -584,6 +603,7 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     addTodo,
     updateTodo,
     deleteTodo,
+    moveTodo,
     toggleTodo,
     addProject,
     updateProject,

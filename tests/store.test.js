@@ -73,6 +73,37 @@ describe('待办 actions', () => {
     expect(store.state.todos.length).toBe(3)
   })
 
+  it('moveTodo 同级拖拽排序：放到目标之前', () => {
+    const a = store.addTodo({ title: 'A' })
+    const b = store.addTodo({ title: 'B' })
+    const c = store.addTodo({ title: 'C' })
+    store.moveTodo(c.id, { parentId: null, beforeId: a.id })
+    const order = store.state.todos
+      .filter((t) => !t.parentId)
+      .sort((x, y) => (x.order || 0) - (y.order || 0))
+      .map((t) => t.title)
+    expect(order).toEqual(['C', 'A', 'B'])
+  })
+
+  it('moveTodo 移动子任务到其它父任务下并重排', () => {
+    const p1 = store.addTodo({ title: '父1' })
+    const p2 = store.addTodo({ title: '父2' })
+    const s1 = store.addTodo({ title: '子1', parentId: p1.id })
+    const s2 = store.addTodo({ title: '子2', parentId: p2.id })
+    store.moveTodo(s1.id, { parentId: p2.id, beforeId: s2.id })
+    const moved = store.state.todos.find((t) => t.id === s1.id)
+    expect(moved.parentId).toBe(p2.id)
+    const p2Kids = store.state.todos.filter((t) => t.parentId === p2.id).sort((a, b) => a.order - b.order).map((t) => t.title)
+    expect(p2Kids).toEqual(['子1', '子2'])
+  })
+
+  it('moveTodo 拒绝移入自身子树（防止循环）', () => {
+    const root = store.addTodo({ title: '根' })
+    const child = store.addTodo({ title: '子', parentId: root.id })
+    store.moveTodo(root.id, { parentId: child.id })
+    expect(store.state.todos.find((t) => t.id === root.id).parentId).toBeNull()
+  })
+
   it('deleteTodo 级联删除整棵子树', () => {
     const root = store.addTodo({ title: '根' })
     const c1 = store.addTodo({ title: '子1', parentId: root.id })

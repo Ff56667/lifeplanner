@@ -1,6 +1,6 @@
 <template>
   <div class="task-node">
-    <div class="task-row" :class="{ done: todo.completed, overdue: isOverdue }" :style="{ paddingLeft: 6 + depth * 16 + 'px' }">
+    <div class="task-row" :class="{ done: todo.completed, overdue: isOverdue }" :style="{ paddingLeft: 6 + depth * 16 + 'px' }" draggable="true" @dragstart="onDragStart($event)" @dragover.prevent="onDragOver" @drop.prevent="onDrop($event)">
       <button v-if="hasChildren" type="button" class="mini chev" :aria-label="expanded ? '折叠' : '展开'" @click.stop="expanded = !expanded">
         <Icon :name="expanded ? 'chevronDown' : 'chevronRight'" :size="14" />
       </button>
@@ -69,6 +69,33 @@ const isOverdue = computed(() => todoOverdue(props.todo, Date.now()))
 
 function oneKeyDone() {
   store.toggleTodo(props.todo.id, true)
+}
+
+function onDragStart(e) {
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'move'
+    try {
+      e.dataTransfer.setData('text/plain', props.todo.id)
+    } catch (err) {
+      /* 某些环境不支持 setData */
+    }
+  }
+}
+
+function onDragOver(e) {
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+}
+
+function onDrop(e) {
+  let id = null
+  try {
+    id = e.dataTransfer ? e.dataTransfer.getData('text/plain') : null
+  } catch (err) {
+    /* ignore */
+  }
+  if (id && id !== props.todo.id) {
+    store.moveTodo(id, { parentId: props.todo.parentId, beforeId: props.todo.id })
+  }
 }
 </script>
 
