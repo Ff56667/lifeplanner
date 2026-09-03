@@ -48,7 +48,7 @@
             class="checkin-btn"
             :class="{ met: it.met }"
             :disabled="!it.active"
-            @click.stop="doCheckin(it)"
+            @click.stop="doCheckin(it, $event.currentTarget)"
           >
             <Icon name="checkCircle" :size="18" />
             <span>{{ it.met ? '已完成' : '打卡' }}</span>
@@ -66,7 +66,7 @@
       <CheckinFormModal v-if="form.open" :checkin="form.checkin" @close="form.open = false" @saved="form.open = false" />
     </BaseModal>
 
-    <CheckinRecordModal :open="recordOpen" :checkin-id="recordCheckinId" @close="recordOpen = false" />
+    <CheckinRecordModal :open="recordOpen" :checkin-id="recordCheckinId" @close="recordOpen = false" @recorded="onRecorded" />
   </div>
 </template>
 
@@ -82,7 +82,7 @@ import EmptyState from '../components/ui/EmptyState.vue'
 import BaseModal from '../components/ui/BaseModal.vue'
 import CheckinFormModal from '../components/checkin/CheckinFormModal.vue'
 import CheckinRecordModal from '../components/checkin/CheckinRecordModal.vue'
-import { showToast } from '../ui.js'
+import { showToast, randomMotivation, fireConfetti } from '../ui.js'
 
 const router = useRouter()
 
@@ -111,16 +111,25 @@ function openCreate() {
   form.value = { open: true, checkin: null }
 }
 
-function doCheckin(it) {
+let lastBtn = null
+
+function doCheckin(it, btn) {
   if (!it.active) return
+  lastBtn = btn || null
   const c = it.checkin
   if (c.fixedDurationMin || c.rule === 'count') {
     recordCheckinId.value = c.id
     recordOpen.value = true
   } else {
     store.addCheckinRecord(c.id, { count: 1 })
-    showToast(`已打卡 1 ${c.unit}`)
+    showToast(`${randomMotivation()} 已打卡 1 ${c.unit}`)
+    fireConfetti(btn)
   }
+}
+
+function onRecorded() {
+  fireConfetti(lastBtn)
+  showToast(randomMotivation())
 }
 </script>
 

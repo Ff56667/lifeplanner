@@ -46,7 +46,7 @@ const props = defineProps({
   checkinId: { type: String, default: null },
 })
 
-const emit = defineEmits(['close'])
+const emit = defineEmits(['close', 'recorded'])
 
 const checkin = computed(() => store.state.checkins.find((c) => c.id === props.checkinId) || null)
 const minutes = ref(30)
@@ -69,6 +69,7 @@ function submit() {
     showToast(`已打卡 ${n} ${c.unit}`)
   }
   note.value = ''
+  emit('recorded')
   emit('close')
 }
 </script>

@@ -101,7 +101,7 @@
                 {{ checkinTodayProgressText(it.checkin, it.stat) }}{{ it.met ? ' · 已达标' : '' }}
               </span>
             </div>
-            <button type="button" class="checkin-mini" :class="{ met: it.met }" :disabled="!it.active" @click.stop="quickCheckin(it)">
+            <button type="button" class="checkin-mini" :class="{ met: it.met }" :disabled="!it.active" @click.stop="quickCheckin(it, $event.currentTarget)">
               <Icon name="plus" :size="13" />
             </button>
           </div>
@@ -143,7 +143,7 @@
       </section>
     </div>
 
-    <CheckinRecordModal :open="recordOpen" :checkin-id="recordCheckinId" @close="recordOpen = false" />
+    <CheckinRecordModal :open="recordOpen" :checkin-id="recordCheckinId" @close="recordOpen = false" @recorded="onRecorded" />
   </div>
 </template>
 
@@ -168,7 +168,7 @@ import { fmtFullDate, todoTimeText, fmtFocusMinute, deadlineText } from '../form
 import Icon from '../components/ui/Icon.vue'
 import ProgressBar from '../components/ui/ProgressBar.vue'
 import CheckinRecordModal from '../components/checkin/CheckinRecordModal.vue'
-import { showToast } from '../ui.js'
+import { showToast, randomMotivation, fireConfetti } from '../ui.js'
 
 const router = useRouter()
 const nowTs = ref(Date.now())
@@ -248,15 +248,24 @@ const running = computed(() => store.focusState.phase === 'run' || store.focusSt
 
 const checkinList = computed(() => checkinTodayList(store.state, nowTs.value).filter((i) => i.active))
 
-function quickCheckin(it) {
+let lastBtn = null
+
+function quickCheckin(it, btn) {
   const c = it.checkin
   if (c.fixedDurationMin || c.rule === 'count') {
+    lastBtn = btn || null
     recordCheckinId.value = c.id
     recordOpen.value = true
   } else {
     store.addCheckinRecord(c.id, { count: 1 })
-    showToast(`已打卡 1 ${c.unit}`)
+    showToast(`${randomMotivation()} 已打卡 1 ${c.unit}`)
+    fireConfetti(btn)
   }
+}
+
+function onRecorded() {
+  fireConfetti(lastBtn)
+  showToast(randomMotivation())
 }
 
 const dueSoon = computed(() => dueSoonItems(store.state, nowTs.value, 48 * 3600000))

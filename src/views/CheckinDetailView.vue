@@ -12,7 +12,7 @@
           </p>
         </div>
         <div class="row gap6">
-          <button type="button" class="btn btn-primary btn-sm check-now" @click="doCheckin">
+          <button type="button" class="btn btn-primary btn-sm check-now" @click="doCheckin($event.currentTarget)">
             <Icon name="checkCircle" :size="14" /> {{ todayMet ? '再记一次' : '记一次打卡' }}
           </button>
           <button type="button" class="btn btn-outline btn-sm" @click="editOpen = true">
@@ -79,7 +79,7 @@
       <CheckinFormModal v-if="editOpen" :checkin="checkin" @close="editOpen = false" @saved="editOpen = false" />
     </BaseModal>
 
-    <CheckinRecordModal :open="recordOpen" :checkin-id="checkin.id" @close="recordOpen = false" />
+    <CheckinRecordModal :open="recordOpen" :checkin-id="checkin.id" @close="recordOpen = false" @recorded="onRecorded" />
   </div>
 
   <EmptyState v-else icon="checkCircle" text="打卡项目不存在或已删除" hint="返回打卡列表看看">
@@ -99,7 +99,7 @@ import {
   checkinActive,
 } from '../selectors.js'
 import { fmtDateTime, fmtDate, startOfDayTs, DAY_MS } from '../utils/date.js'
-import { askConfirm, showToast } from '../ui.js'
+import { askConfirm, showToast, randomMotivation, fireConfetti } from '../ui.js'
 import Icon from '../components/ui/Icon.vue'
 import SegControl from '../components/ui/SegControl.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
@@ -148,12 +148,20 @@ const stats = computed(() => {
   return checkinStatsRange(checkin.value, map.value, startTs, endTs)
 })
 
-function doCheckin() {
+let lastBtn = null
+
+function doCheckin(btn) {
   if (!active.value) {
     showToast('打卡项目已过期', 'err')
     return
   }
+  lastBtn = btn || null
   recordOpen.value = true
+}
+
+function onRecorded() {
+  fireConfetti(lastBtn)
+  showToast(randomMotivation())
 }
 
 async function delRecord(r) {

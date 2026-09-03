@@ -142,6 +142,18 @@ describe('CheckinsView', () => {
     return mount(CheckinsView, { global: { plugins: [router] } })
   }
 
+  it('次数型直接打卡触发激励动画与粒子', async () => {
+    store.addCheckin({ name: '喝水', unit: '杯', dailyTargetCount: 3 })
+    const w = mountView()
+    await nextTick()
+    const btn = w.find('.checkin-btn')
+    await btn.trigger('click')
+    await nextTick()
+    expect(btn.classes()).toContain('pop-anim')
+    expect(document.querySelectorAll('.particle').length).toBe(10)
+    w.unmount()
+  })
+
   it('次数型直接打卡并更新进度', async () => {
     store.addCheckin({ name: '喝水', unit: '杯', dailyTargetCount: 3 })
     const w = mountView()
