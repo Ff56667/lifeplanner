@@ -20,7 +20,7 @@ describe('Neo-minimal 主题系统', () => {
 
   it('主题为低饱和单色系：文字与强调同系调和（muted postal）', () => {
     const vars = themeVars('ink')
-    expect(vars.text).toBe('#3F3D38')
+    expect(vars.text).toBe('#3B3934')
     expect(vars.accent).toBe('#5476B8')
     expect(vars.success).toBe('#6F9E63')
     expect(vars.bg).toBe('#FAF9F6')
