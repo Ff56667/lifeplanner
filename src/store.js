@@ -211,6 +211,28 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     scheduleSave()
   }
 
+  // 复制一份待办任务：内容一致、始终未完成；子任务/项目任务保持归属
+  function duplicateTodo(id) {
+    const t = state.todos.find((x) => x.id === id)
+    if (!t) return null
+    const copy = addTodo({
+      title: t.title,
+      note: t.note,
+      timeType: t.timeType,
+      startAt: t.startAt,
+      endAt: t.endAt,
+      tagIds: [...(t.tagIds || [])],
+      parentId: t.parentId,
+      recurrence: t.recurrence ? { ...t.recurrence } : null,
+      priority: t.priority || null,
+      projectId: t.projectId || null,
+      estimatedHours: t.estimatedHours || 0,
+      onHome: !!t.onHome,
+    })
+    scheduleSave()
+    return copy
+  }
+
   // ---------- 项目 ----------
   function addProject({ name, type = '学习', desc = '', totalWorkload = 0, workloadUnit = '小时', deadline = null, tagIds = [], progressMode = 'count' } = {}) {
     const p = {
@@ -661,6 +683,7 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     addTodo,
     updateTodo,
     deleteTodo,
+    duplicateTodo,
     moveTodo,
     toggleTodo,
     addProject,

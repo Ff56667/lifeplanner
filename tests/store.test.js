@@ -82,6 +82,43 @@ describe('待办 actions', () => {
     expect(store.state.todos.length).toBe(3)
   })
 
+  it('duplicateTodo 复制内容为全新未完成任务，保持归属', () => {
+    const t = store.addTodo({
+      title: '原任务',
+      note: '备注',
+      timeType: 'datetime',
+      startAt: parseDateTimeStr('2026-09-03 10:00:00'),
+      tagIds: ['t1'],
+      priority: 'high',
+    })
+    store.toggleTodo(t.id, true) // 已完成原件
+    const copy = store.duplicateTodo(t.id)
+    expect(copy.id).not.toBe(t.id)
+    expect(copy.title).toBe('原任务')
+    expect(copy.note).toBe('备注')
+    expect(copy.timeType).toBe('datetime')
+    expect(copy.startAt).toBe(t.startAt)
+    expect(copy.tagIds).toEqual(['t1'])
+    expect(copy.priority).toBe('high')
+    expect(copy.completed).toBe(false)
+    expect(copy.completedAt).toBeNull()
+    expect(store.state.todos.filter((x) => x.title === '原任务')).toHaveLength(2)
+    // 循环任务复制保留周期且不触发新期生成
+    const rr = store.addTodo({ title: '周期任务', timeType: 'date', startAt: parseDateStr('2026-09-02'), recurrence: { freq: 'weekly', step: 1 } })
+    const rrCopy = store.duplicateTodo(rr.id)
+    expect(rrCopy.recurrence).toEqual({ freq: 'weekly', step: 1 })
+    expect(store.state.todos.filter((x) => x.title === '周期任务')).toHaveLength(2)
+    // 子任务/项目任务保持归属
+    const p = store.addProject({ name: 'p' })
+    const sub = store.addSubTask({ projectId: p.id, name: '项目里的' })
+    const subCopy = store.duplicateTodo(sub.id)
+    expect(subCopy.projectId).toBe(p.id)
+    expect(subCopy.parentId).toBeNull()
+    const child = store.addTodo({ title: '子', parentId: t.id })
+    const childCopy = store.duplicateTodo(child.id)
+    expect(childCopy.parentId).toBe(t.id)
+  })
+
   it('moveTodo 同级拖拽排序：放到目标之前', () => {
     const a = store.addTodo({ title: 'A' })
     const b = store.addTodo({ title: 'B' })

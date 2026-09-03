@@ -279,6 +279,21 @@ describe('TaskDrawer 详情', () => {
     expect(panel.textContent).toContain('25 分钟')
   })
 
+  it('抽屉点“创建副本”生成同内容的新未完成任务', async () => {
+    const t = store.addTodo({ title: '要复制的任务', priority: 'high', tagIds: ['x'] })
+    const w = mount(TaskDrawer, { props: { open: true, todoId: t.id } })
+    await nextTick()
+    const dupBtn = [...document.body.querySelectorAll('.drawer-panel button')].find((b) => b.textContent.includes('创建副本'))
+    dupBtn.click()
+    await nextTick()
+    expect(store.state.todos).toHaveLength(2)
+    const copy = store.state.todos.find((x) => x.id !== t.id)
+    expect(copy.title).toBe('要复制的任务')
+    expect(copy.priority).toBe('high')
+    expect(copy.completed).toBe(false)
+    w.unmount()
+  })
+
   it('删除任务级联并关闭抽屉', async () => {
     const root = store.addTodo({ title: '待删' })
     store.addTodo({ title: '子', parentId: root.id })

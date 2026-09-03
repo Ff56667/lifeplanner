@@ -65,6 +65,9 @@
       </section>
 
       <div class="actions">
+        <button type="button" class="btn btn-outline btn-sm" @click="duplicateTask">
+          <Icon name="layers" :size="14" /> 创建副本
+        </button>
         <button type="button" class="btn btn-outline btn-sm" @click="$emit('edit', todo)">
           <Icon name="edit" :size="14" /> 编辑
         </button>
@@ -117,6 +120,12 @@ const sessions = computed(() =>
 const statusText = computed(() => (todo.value ? (todo.value.completed ? '已完成' : '未完成') : ''))
 const statusClass = computed(() => (todo.value && todo.value.completed ? 'done' : 'open'))
 const priorityLabelText = computed(() => ({ high: '高优先级', medium: '中优先级', low: '低优先级' }[todo.value && todo.value.priority] || ''))
+
+function duplicateTask() {
+  if (!todo.value) return
+  const copy = store.duplicateTodo(todo.value.id)
+  if (copy) showToast('已创建副本')
+}
 
 async function removeTodo() {
   const n = stats.value.total
