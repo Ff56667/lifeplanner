@@ -5,26 +5,26 @@ export const DEFAULT_STYLE = 'neomin'
 // Neo-minimalism · 三套 muted·monochromatic 主题（同色系不同阶，Postal 柔和质感）
 const PAL = [
   {
-    id: 'ink', name: '墨灰',
-    primary: '#E9E7E0', deep: '#37352F', accent: '#6B6961', adeep: '#37352F',
-    bg: '#FAF9F7', text: '#37352F', dim: '#9B9891', card: '#FFFFFF', line: '#ECE9E4',
-    success: '#6E8B6C', danger: '#A6605A', warn: '#A98B47',
+    id: 'ink', name: '墨灰 · 雾蓝点缀',
+    primary: '#EDEBE4', deep: '#4A463F', accent: '#6E8FB0', adeep: '#4C6E93',
+    bg: '#FBFAF7', text: '#3F3D38', dim: '#9C988E', card: '#FFFFFF', line: '#EAE7DF',
+    success: '#7C8F64', danger: '#B07867', warn: '#B69249',
   },
   {
-    id: 'fog', name: '雾蓝',
-    primary: '#E4EBF0', deep: '#32475C', accent: '#61788E', adeep: '#2E4152',
-    bg: '#F4F7FA', text: '#31414F', dim: '#8190A0', card: '#FFFFFF', line: '#E4E9EF',
-    success: '#64877A', danger: '#A4685E', warn: '#A38A55',
+    id: 'fog', name: '雾蓝 · 天蓝点缀',
+    primary: '#DDE7F0', deep: '#3A5878', accent: '#6C9BC2', adeep: '#3D6B96',
+    bg: '#F4F7FA', text: '#35424F', dim: '#8A97A4', card: '#FFFFFF', line: '#E3E9F0',
+    success: '#6F957C', danger: '#BC8577', warn: '#B69757',
   },
   {
-    id: 'moss', name: '苔绿',
-    primary: '#E6EADD', deep: '#4A5340', accent: '#6C7360', adeep: '#3A4132',
-    bg: '#F7F8F3', text: '#41473C', dim: '#8B9184', card: '#FFFFFF', line: '#E9EBE1',
-    success: '#748B63', danger: '#A07C5B', warn: '#9C8B46',
+    id: 'moss', name: '苔绿 · 陶土点缀',
+    primary: '#E9EDDE', deep: '#4E5A3C', accent: '#BC8A63', adeep: '#96633C',
+    bg: '#F8F9F3', text: '#3D4434', dim: '#8E9586', card: '#FFFFFF', line: '#E8ECDC',
+    success: '#74906B', danger: '#B4765F', warn: '#A98F3F',
   },
 ]
 
-export const PALETTE_LIST = PAL.map((p) => ({ id: p.id, name: p.name, primary: p.primary, accent: p.accent }))
+export const PALETTE_LIST = PAL.map((p) => ({ id: p.id, name: p.name, primary: p.primary, deep: p.deep, accent: p.accent, adeep: p.adeep }))
 
 const VAR_KEYS = ['primary', 'primaryDeep', 'accent', 'accentDeep', 'bg', 'card', 'text', 'textDim', 'line', 'success', 'danger', 'warn']
 

@@ -190,7 +190,7 @@ onBeforeUnmount(() => {
 }
 
 .nav-tab.active {
-  color: var(--primary-deep);
+  color: var(--accent-deep);
 }
 
 .nav-tab.is-drag {

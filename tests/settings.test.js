@@ -30,7 +30,7 @@ describe('设置页', () => {
     expect(w.findAll('.theme-card')[0].classes()).toContain('on')
     await w.findAll('.theme-card')[1].trigger('click')
     expect(store.state.settings.theme).toBe('fog')
-    expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#E4EBF0')
+    expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#DDE7F0')
     await nextTick()
     expect(w.findAll('.theme-card')[1].classes()).toContain('on')
     w.unmount()

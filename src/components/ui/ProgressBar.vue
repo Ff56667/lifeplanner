@@ -26,7 +26,7 @@ const pct = computed(() => Math.max(0, Math.min(100, Math.round(props.value))))
 .progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--primary-deep), var(--primary));
+  background: linear-gradient(90deg, var(--primary-deep), var(--accent));
   transition: width 0.3s ease;
 }
 </style>

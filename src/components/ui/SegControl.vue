@@ -44,7 +44,7 @@ defineEmits(['update:modelValue'])
 
 .seg-item.active {
   background: var(--card);
-  color: var(--primary-deep);
+  color: var(--accent-deep);
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1);
 }
 </style>

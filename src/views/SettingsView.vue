@@ -17,6 +17,8 @@
             <span class="sw-row">
               <i class="sw big" :style="{ background: t.primary }" />
               <i class="sw big" :style="{ background: t.accent }" />
+              <i class="sw mid" :style="{ background: t.deep }" />
+              <i class="sw mid" :style="{ background: t.adeep }" />
             </span>
             <span class="theme-name">{{ t.name }}</span>
           </button>
@@ -85,7 +87,7 @@
     <section class="card s-card">
       <h2 class="s-title"><Icon name="checkCircle" :size="16" /> 关于</h2>
       <p class="muted desc">
-        Ultimate Life System v2.1.4 · 本地任务与项目管理<br />
+        Ultimate Life System v2.1.5 · 本地任务与项目管理<br />
         数据存放于本机 IndexedDB，无需账号，离线可用。
       </p>
     </section>
@@ -248,10 +250,16 @@ async function doClear() {
 }
 
 .sw {
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
   display: inline-block;
+}
+
+.sw.mid {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
 }
 
 .theme-name {

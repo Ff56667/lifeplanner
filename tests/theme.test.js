@@ -20,16 +20,24 @@ describe('Neo-minimal 主题系统', () => {
 
   it('主题为低饱和单色系：文字与强调同系调和（muted postal）', () => {
     const vars = themeVars('ink')
-    expect(vars.text).toBe('#37352F')
-    expect(vars.accent).toBe('#6B6961')
-    expect(vars.success).toBe('#6E8B6C')
-    expect(vars.bg).toBe('#FAF9F7')
+    expect(vars.text).toBe('#3F3D38')
+    expect(vars.accent).toBe('#6E8FB0')
+    expect(vars.success).toBe('#7C8F64')
+    expect(vars.bg).toBe('#FBFAF7')
+    // 每套主题至少 4 个可辨识颜色（非灰阶双色）
+    const fog = themeVars('fog')
+    const moss = themeVars('moss')
+    const sets = [vars, fog, moss]
+    for (const v of sets) {
+      const colors = new Set([v.text, v.primaryDeep, v.accent, v.accentDeep, v.success, v.danger])
+      expect(colors.size).toBeGreaterThanOrEqual(5)
+    }
   })
 
   it('浅色模式写变量并标记 neomin/明暗', () => {
     applyTheme('fog')
     const root = document.documentElement
-    expect(root.style.getPropertyValue('--primary')).toBe('#E4EBF0')
+    expect(root.style.getPropertyValue('--primary')).toBe('#DDE7F0')
     expect(root.style.getPropertyValue('--bg')).toBe('#F4F7FA')
     expect(root.dataset.mode).toBe('light')
     expect(root.classList.contains('style-neomin')).toBe(true)
