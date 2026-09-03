@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { nextTick } from 'vue'
@@ -70,6 +70,29 @@ describe('首页摘要', () => {
     expect(store.state.todos.find((x) => x.id === t.id).completed).toBe(true)
     expect(w.find('.h-row-title.done').text()).toContain('完成它')
     w.unmount()
+  })
+
+  it('长按把手拖动可调整首页板块顺序并持久化', async () => {
+    vi.useFakeTimers()
+    try {
+      const { w } = mountHome()
+      await nextTick()
+      expect(w.findAll('.h-card')).toHaveLength(6)
+      const handles = w.findAll('.drag-handle')
+      expect(handles.length).toBe(6)
+      handles[0].element.dispatchEvent(new MouseEvent('pointerdown', { clientX: 10, clientY: 10, bubbles: true }))
+      vi.advanceTimersByTime(500)
+      await nextTick()
+      window.dispatchEvent(new MouseEvent('pointermove', { clientY: 400 }))
+      window.dispatchEvent(new MouseEvent('pointerup'))
+      await nextTick()
+      // 板块顺序已重排：原第 1 块被移到后面，且持久化到 settings
+      expect(store.state.settings.homeOrder[0]).toBe('projects')
+      expect(w.findAll('.h-card')[0].attributes('style')).toContain('order: 2')
+      w.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('项目进度卡片显示进度', async () => {

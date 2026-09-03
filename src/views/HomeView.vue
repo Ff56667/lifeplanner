@@ -5,11 +5,16 @@
       <p class="muted date-line">{{ fullDateText }}</p>
     </header>
 
-    <div class="home-grid">
+    <div ref="homeGridRef" class="home-grid">
       <!-- 今日待办 -->
-      <section class="card h-card">
+      <section class="card h-card" :style="cardStyle('todayTodos')">
         <div class="h-head">
-          <h2 class="h-title"><Icon name="todo" :size="16" /> 今日计划</h2>
+          <div class="row gap4 head-left">
+            <button type="button" class="drag-handle" aria-label="拖动调整顺序" @pointerdown.stop="dragStart('todayTodos', $event)">
+              <Icon name="grip" :size="14" />
+            </button>
+            <h2 class="h-title"><Icon name="todo" :size="16" /> 今日计划</h2>
+          </div>
           <button type="button" class="more-btn muted" @click="router.push('/todos')">全部 ›</button>
         </div>
         <div v-if="todayList.length" class="h-list">
@@ -41,9 +46,14 @@
       </section>
 
       <!-- 项目进度 -->
-      <section class="card h-card">
+      <section class="card h-card" :style="cardStyle('projects')">
         <div class="h-head">
-          <h2 class="h-title"><Icon name="briefcase" :size="16" /> 项目进度</h2>
+          <div class="row gap4 head-left">
+            <button type="button" class="drag-handle" aria-label="拖动调整顺序" @pointerdown.stop="dragStart('projects', $event)">
+              <Icon name="grip" :size="14" />
+            </button>
+            <h2 class="h-title"><Icon name="briefcase" :size="16" /> 项目进度</h2>
+          </div>
           <button type="button" class="more-btn muted" @click="router.push('/projects')">全部 ›</button>
         </div>
         <div v-if="projList.length" class="proj-list">
@@ -63,9 +73,14 @@
       </section>
 
       <!-- 专注 -->
-      <section class="card h-card">
+      <section class="card h-card" :style="cardStyle('focus')">
         <div class="h-head">
-          <h2 class="h-title"><Icon name="clock" :size="16" /> 今日专注</h2>
+          <div class="row gap4 head-left">
+            <button type="button" class="drag-handle" aria-label="拖动调整顺序" @pointerdown.stop="dragStart('focus', $event)">
+              <Icon name="grip" :size="14" />
+            </button>
+            <h2 class="h-title"><Icon name="clock" :size="16" /> 今日专注</h2>
+          </div>
           <button type="button" class="more-btn muted" @click="router.push('/focus')">专注页 ›</button>
         </div>
         <div class="focus-body">
@@ -88,9 +103,14 @@
       </section>
 
       <!-- 打卡 -->
-      <section class="card h-card">
+      <section class="card h-card" :style="cardStyle('checkins')">
         <div class="h-head">
-          <h2 class="h-title"><Icon name="checkCircle" :size="16" /> 今日打卡</h2>
+          <div class="row gap4 head-left">
+            <button type="button" class="drag-handle" aria-label="拖动调整顺序" @pointerdown.stop="dragStart('checkins', $event)">
+              <Icon name="grip" :size="14" />
+            </button>
+            <h2 class="h-title"><Icon name="checkCircle" :size="16" /> 今日打卡</h2>
+          </div>
           <button type="button" class="more-btn muted" @click="router.push('/checkins')">全部 ›</button>
         </div>
         <div v-if="checkinList.length" class="h-list">
@@ -110,9 +130,14 @@
       </section>
 
       <!-- 即将到期 -->
-      <section class="card h-card">
+      <section class="card h-card" :style="cardStyle('dueSoon')">
         <div class="h-head">
-          <h2 class="h-title"><Icon name="alert" :size="16" /> 即将到期</h2>
+          <div class="row gap4 head-left">
+            <button type="button" class="drag-handle" aria-label="拖动调整顺序" @pointerdown.stop="dragStart('dueSoon', $event)">
+              <Icon name="grip" :size="14" />
+            </button>
+            <h2 class="h-title"><Icon name="alert" :size="16" /> 即将到期</h2>
+          </div>
         </div>
         <div v-if="dueSoon.length" class="h-list">
           <button v-for="it in dueSoon" :key="it.kind + it.id" type="button" class="due-row" @click="gotoDue(it)">
@@ -125,9 +150,14 @@
       </section>
 
       <!-- 复盘入口 -->
-      <section class="card h-card">
+      <section class="card h-card" :style="cardStyle('reviews')">
         <div class="h-head">
-          <h2 class="h-title"><Icon name="refresh" :size="16" /> 复盘</h2>
+          <div class="row gap4 head-left">
+            <button type="button" class="drag-handle" aria-label="拖动调整顺序" @pointerdown.stop="dragStart('reviews', $event)">
+              <Icon name="grip" :size="14" />
+            </button>
+            <h2 class="h-title"><Icon name="refresh" :size="16" /> 复盘</h2>
+          </div>
           <button type="button" class="more-btn muted" @click="router.push('/reviews')">去复盘 ›</button>
         </div>
         <p v-if="!todayReviewDone" class="hint-line warn-line">今天还没写日复盘，花两分钟回顾一下。</p>
@@ -148,7 +178,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onBeforeUnmount } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { store } from '../store.js'
 import {
@@ -178,7 +208,73 @@ const recordCheckinId = ref(null)
 const timer = setInterval(() => {
   nowTs.value = Date.now()
 }, 60000)
-onBeforeUnmount(() => clearInterval(timer))
+
+const DEFAULT_CARD_ORDER = ['todayTodos', 'projects', 'focus', 'checkins', 'dueSoon', 'reviews']
+const homeGridRef = ref(null)
+const cardOrder = ref([...DEFAULT_CARD_ORDER])
+
+function syncCardOrder() {
+  const saved = (store.state.settings.homeOrder || []).filter((k) => DEFAULT_CARD_ORDER.includes(k))
+  cardOrder.value = [...new Set([...saved, ...DEFAULT_CARD_ORDER])]
+}
+syncCardOrder()
+
+function cardStyle(key) {
+  return { order: cardOrder.value.indexOf(key) }
+}
+
+let cardTimer = null
+let cardDragging = false
+let cardStartIdx = -1
+let downY = 0
+
+function dragStart(key, e) {
+  downY = e.clientY
+  cardStartIdx = cardOrder.value.indexOf(key)
+  clearTimeout(cardTimer)
+  cardTimer = setTimeout(() => {
+    cardDragging = true
+  }, 420)
+}
+
+function onCardMove(e) {
+  if (!cardDragging || cardStartIdx < 0) return
+  e.preventDefault()
+  const grid = homeGridRef.value
+  const unit = grid && grid.clientHeight ? grid.clientHeight / cardOrder.value.length : 180
+  const delta = e.clientY - downY
+  const target = Math.max(0, Math.min(cardOrder.value.length - 1, cardStartIdx + Math.round(delta / unit)))
+  if (target !== cardStartIdx) {
+    const arr = [...cardOrder.value]
+    const [item] = arr.splice(cardStartIdx, 1)
+    arr.splice(target, 0, item)
+    cardOrder.value = arr
+    cardStartIdx = target
+  }
+}
+
+function onCardUp() {
+  clearTimeout(cardTimer)
+  if (cardDragging) {
+    cardDragging = false
+    store.setSetting('homeOrder', cardOrder.value)
+  }
+  cardStartIdx = -1
+}
+
+onMounted(() => {
+  window.addEventListener('pointermove', onCardMove, { passive: false })
+  window.addEventListener('pointerup', onCardUp)
+  window.addEventListener('pointercancel', onCardUp)
+})
+
+onBeforeUnmount(() => {
+  clearInterval(timer)
+  clearTimeout(cardTimer)
+  window.removeEventListener('pointermove', onCardMove)
+  window.removeEventListener('pointerup', onCardUp)
+  window.removeEventListener('pointercancel', onCardUp)
+})
 
 const greetText = computed(() => {
   const h = new Date(nowTs.value).getHours()
@@ -315,6 +411,27 @@ const todayReviewDone = computed(() => reviewsFor(store.state, 'day').some((r) =
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+
+.head-left {
+  min-width: 0;
+}
+
+.drag-handle {
+  color: var(--text-dim);
+  opacity: 0.55;
+  width: 22px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  touch-action: none;
+}
+
+.drag-handle:active {
+  opacity: 1;
+  color: var(--accent-deep);
 }
 
 .h-title {
