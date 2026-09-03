@@ -19,7 +19,7 @@ import { askConfirm, settleConfirm, showToast, toastState, confirmState } from '
 function stubRoutes() {
   const stub = { template: '<div />' }
   return [
-    { path: '/', name: 'home', component: stub, meta: { title: '今日' } },
+    { path: '/', name: 'home', component: stub, meta: { title: '首页' } },
     { path: '/todos', name: 'todos', component: stub, meta: { title: '待办' } },
     { path: '/tags', name: 'tags', component: stub, meta: { title: '标签' } },
     { path: '/reviews', name: 'reviews', component: stub, meta: { title: '复盘' } },
@@ -142,7 +142,7 @@ describe('导航框架', () => {
     const w = mount(BottomNav, { global: { plugins: [router] } })
     expect(w.findAll('.nav-tab')).toHaveLength(5)
     const labels = w.findAll('.nav-label').map((n) => n.text())
-    expect(labels).toEqual(['今日', '待办', '项目', '日历', '打卡'])
+    expect(labels).toEqual(['首页', '待办', '项目', '日历', '打卡'])
     const active = w.findAll('.nav-tab').find((n) => n.classes().includes('active'))
     expect(active.text()).toContain('待办')
   })
@@ -154,7 +154,7 @@ describe('导航框架', () => {
     const w = mount(BottomNav, { global: { plugins: [router] } })
     const active = w.findAll('.nav-tab').filter((n) => n.classes().includes('active'))
     expect(active).toHaveLength(1)
-    expect(active[0].text()).toContain('今日')
+    expect(active[0].text()).toContain('首页')
   })
 
   it('TopBar 标题随路由变化，含三个全局入口', async () => {

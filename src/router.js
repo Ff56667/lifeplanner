@@ -15,7 +15,7 @@ import SettingsView from './views/SettingsView.vue'
 export const router = createRouter({
   history: createWebHashHistory(),
   routes: [
-    { path: '/', name: 'home', component: HomeView, meta: { title: '今日' } },
+    { path: '/', name: 'home', component: HomeView, meta: { title: '首页' } },
     { path: '/todos', name: 'todos', component: TodosView, meta: { title: '待办' } },
     { path: '/projects', name: 'projects', component: ProjectsView, meta: { title: '项目' } },
     { path: '/projects/:id', name: 'project-detail', component: ProjectDetailView, meta: { title: '项目详情' } },

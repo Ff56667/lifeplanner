@@ -14,7 +14,7 @@ import Icon from '../ui/Icon.vue'
 const route = useRoute()
 
 const tabs = [
-  { to: '/', label: '今日', icon: 'home', exact: true },
+  { to: '/', label: '首页', icon: 'home', exact: true },
   { to: '/todos', label: '待办', icon: 'todo' },
   { to: '/projects', label: '项目', icon: 'briefcase' },
   { to: '/calendar', label: '日历', icon: 'calendar' },

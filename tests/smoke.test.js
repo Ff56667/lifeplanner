@@ -8,7 +8,7 @@ describe('阶段0→2：框架冒烟', () => {
     router.push('/')
     await router.isReady()
     const wrapper = mount(App, { global: { plugins: [router] } })
-    expect(wrapper.find('.topbar-title').text()).toBe('今日')
+    expect(wrapper.find('.topbar-title').text()).toBe('首页')
     expect(wrapper.findAll('.nav-tab')).toHaveLength(5)
     expect(wrapper.find('.page-wrap').exists()).toBe(true)
   })
