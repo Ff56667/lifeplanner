@@ -1,4 +1,4 @@
-const CACHE = 'uls-v1'
+const CACHE = 'uls-v2'
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png']
 
 self.addEventListener('install', (e) => {
@@ -19,21 +19,19 @@ self.addEventListener('activate', (e) => {
   )
 })
 
+// 网络优先：有网时永远拿最新版本并回填缓存；断网时回退到缓存（保证离线可用）
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url)
   if (e.request.method !== 'GET' || url.origin !== location.origin) return
   e.respondWith(
-    caches.match(e.request).then((cached) => {
-      const network = fetch(e.request)
-        .then((res) => {
-          if (res && res.ok) {
-            const clone = res.clone()
-            caches.open(CACHE).then((c) => c.put(e.request, clone))
-          }
-          return res
-        })
-        .catch(() => cached)
-      return cached || network
-    })
+    fetch(e.request)
+      .then((res) => {
+        if (res && res.ok) {
+          const clone = res.clone()
+          caches.open(CACHE).then((c) => c.put(e.request, clone))
+        }
+        return res
+      })
+      .catch(() => caches.match(e.request).then((hit) => hit || caches.match('./index.html')))
   )
 })
