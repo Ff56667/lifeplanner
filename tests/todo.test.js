@@ -302,13 +302,13 @@ describe('TodosView 列表与筛选', () => {
   const dayStart = () => startOfDayTs(Date.now())
 
   function mountView() {
-    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div/>' } }, { path: '/focus', component: { template: '<div/>' } }] })
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div/>' } }, { path: '/focus', component: { template: '<div/>' } }, { path: '/projects', component: { template: '<div/>' } }] })
     router.push('/')
-    return mount(TodosView, { global: { plugins: [router] } })
+    return { w: mount(TodosView, { global: { plugins: [router] } }), router }
   }
 
   it('展示树形任务与空状态', () => {
-    const w = mountView()
+    const { w } = mountView()
     expect(w.text()).toContain('还没有任务')
     w.unmount()
   })
@@ -316,7 +316,7 @@ describe('TodosView 列表与筛选', () => {
   it('今天/逾期筛选只显示对应任务', async () => {
     store.addTodo({ title: '今天任务', timeType: 'date', startAt: dayStart() })
     store.addTodo({ title: '昨天任务', timeType: 'date', startAt: dayStart() - DAY_MS })
-    const w = mountView()
+    const { w } = mountView()
     expect(w.findAll('.task-row').length).toBe(2)
     const segs = w.findAll('.seg-item')
     await segs[1].trigger('click') // 今天
@@ -331,7 +331,7 @@ describe('TodosView 列表与筛选', () => {
   it('拖拽任务行改变手动排序', async () => {
     store.addTodo({ title: '任务A', order: 0 })
     store.addTodo({ title: '任务B', order: 1 })
-    const w = mountView()
+    const { w } = mountView()
     const rows = w.findAll('.task-row')
     expect(w.findAll('.title')[0].text()).toBe('任务A')
     const dt = { _v: '', setData(_t, v) { this._v = v }, getData() { return this._v }, effectAllowed: '', dropEffect: '' }
@@ -342,20 +342,39 @@ describe('TodosView 列表与筛选', () => {
     w.unmount()
   })
 
-  it('待办列表直接展示项目任务（与普通任务混排）', async () => {
+  it('待办按 我的任务/项目任务 分视图展示', async () => {
     const p = store.addProject({ name: '学习项目X' })
     store.addSubTask({ projectId: p.id, name: '项目里的任务', dueAt: Date.now() + 3600000 })
     store.addTodo({ title: '普通任务' })
-    const w = mountView()
+    const { w } = mountView()
+    await nextTick()
+    // 默认“我的任务”视图：只显示普通任务
+    expect(w.text()).toContain('普通任务')
+    expect(w.text()).not.toContain('项目里的任务')
+    // 切到“项目任务”视图：只显示项目任务
+    const segs = w.findAll('.seg-item')
+    await segs.find((b) => b.text() === '项目任务').trigger('click')
     await nextTick()
     expect(w.text()).toContain('项目里的任务')
-    expect(w.text()).toContain('普通任务')
+    expect(w.text()).not.toContain('普通任务')
     expect(w.find('.proj-mini').text()).toBe('学习项目X')
     w.unmount()
   })
 
+  it('项目任务视图为空时显示引导', async () => {
+    store.addTodo({ title: '只有普通任务' })
+    const { w } = mountView()
+    await nextTick()
+    const segs = w.findAll('.seg-item')
+    await segs.find((b) => b.text() === '项目任务').trigger('click')
+    await nextTick()
+    expect(w.text()).toContain('项目任务为空')
+    expect(w.text()).not.toContain('只有普通任务')
+    w.unmount()
+  })
+
   it('新建按钮打开弹层', async () => {
-    const w = mountView()
+    const { w } = mountView()
     await w.find('.btn-primary').trigger('click')
     await nextTick()
     const panel = document.body.querySelector('.modal-panel')
@@ -366,7 +385,7 @@ describe('TodosView 列表与筛选', () => {
 
   it('点击任务行打开详情抽屉', async () => {
     store.addTodo({ title: '可点任务', timeType: 'datetime', startAt: dayStart() + 10 * 3600000 })
-    const w = mountView()
+    const { w } = mountView()
     await w.find('.main').trigger('click')
     await nextTick()
     const drawer = document.body.querySelector('.drawer-panel')

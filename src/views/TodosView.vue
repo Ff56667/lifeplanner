@@ -3,11 +3,22 @@
     <div class="toolbar card">
       <div class="row-between gap8 wrap">
         <SegControl :model-value="dueMode" :options="dueOptions" @update:model-value="dueMode = $event" />
-        <button type="button" class="btn btn-primary" @click="openNew">
-          <Icon name="plus" :size="16" /> 新建任务
-        </button>
+        <template v-if="viewTab === 'mine'">
+          <button type="button" class="btn btn-primary" @click="openNew">
+            <Icon name="plus" :size="16" /> 新建任务
+          </button>
+        </template>
+        <template v-else>
+          <button type="button" class="btn btn-primary" @click="router.push('/projects')">
+            <Icon name="briefcase" :size="16" /> 去项目添加任务
+          </button>
+        </template>
       </div>
-      <div v-if="hasAnyTask" class="row gap8 filters">
+      <div class="row gap8 tabs-row">
+        <SegControl :model-value="viewTab" :options="tabOptions" @update:model-value="onSwitchTab" />
+        <span class="muted count-text">{{ visibleCount }} 项</span>
+      </div>
+      <div v-if="tabTodos.length" class="row gap8 filters">
         <select v-model="tagFilter" class="select select-sm">
           <option value="">全部标签</option>
           <option v-for="tg in store.state.tags" :key="tg.id" :value="tg.id">{{ tg.name }}</option>
@@ -17,7 +28,6 @@
           <option value="open">未完成</option>
           <option value="done">已完成</option>
         </select>
-        <span class="muted count-text">{{ visibleCount }} 项</span>
       </div>
     </div>
 
@@ -25,9 +35,19 @@
       <template v-if="roots.length">
         <TaskItem v-for="r in roots" :key="r.id" :todo="r" :depth="0" @open="openDrawer" @focus="startFocus" />
       </template>
-      <EmptyState v-else-if="!hasAnyTask" icon="todo" text="还没有任务" hint="点右上角「新建任务」开始计划今天">
+      <EmptyState v-else-if="!store.state.todos.length" icon="todo" text="还没有任务" hint="点「新建任务」开始计划今天">
         <button type="button" class="btn btn-primary" style="margin-top: 14px" @click="openNew">
           <Icon name="plus" :size="16" /> 新建第一个任务
+        </button>
+      </EmptyState>
+      <EmptyState v-else-if="viewTab === 'projects' && !tabTodos.length" icon="briefcase" text="项目任务为空" hint="去项目页面里添加任务，它们会单独显示在这里">
+        <button type="button" class="btn btn-primary" style="margin-top: 14px" @click="router.push('/projects')">
+          <Icon name="briefcase" :size="16" /> 去项目添加任务
+        </button>
+      </EmptyState>
+      <EmptyState v-else-if="!tabTodos.length" icon="todo" text="我的任务为空" hint="点「新建任务」添加自己的任务">
+        <button type="button" class="btn btn-primary" style="margin-top: 14px" @click="openNew">
+          <Icon name="plus" :size="16" /> 新建任务
         </button>
       </EmptyState>
       <EmptyState v-else icon="search" text="没有匹配的任务" hint="试试调整筛选条件" />
@@ -57,6 +77,7 @@
 
 <script setup>
 import { ref, computed, onBeforeUnmount } from 'vue'
+import { useRouter } from 'vue-router'
 import { store } from '../store.js'
 import { selectDueTodos, todoRoots, visibleTreeSet } from '../selectors.js'
 import { startOfDayTs } from '../utils/date.js'
@@ -67,6 +88,14 @@ import BaseModal from '../components/ui/BaseModal.vue'
 import TodoFormModal from '../components/todo/TodoFormModal.vue'
 import TaskItem from '../components/todo/TaskItem.vue'
 import TaskDrawer from '../components/todo/TaskDrawer.vue'
+
+const router = useRouter()
+
+const viewTab = ref('mine')
+const tabOptions = [
+  { label: '我的任务', value: 'mine' },
+  { label: '项目任务', value: 'projects' },
+]
 
 const dueMode = ref('all')
 const tagFilter = ref('')
@@ -85,12 +114,42 @@ const dueOptions = [
   { label: '逾期', value: 'overdue' },
 ]
 
-const hasAnyTask = computed(() => store.state.todos.length > 0)
+function onSwitchTab(v) {
+  viewTab.value = v
+  tagFilter.value = ''
+  statusFilter.value = 'all'
+}
+
+// 按“所属树根”拆分：项目任务的整棵子树归入“项目任务”视图
+const todosById = computed(() => {
+  const m = new Map()
+  for (const t of store.state.todos) m.set(t.id, t)
+  return m
+})
+
+function rootOf(t) {
+  let cur = t
+  const seen = new Set()
+  while (cur && !seen.has(cur.id)) {
+    seen.add(cur.id)
+    if (!cur.parentId) return cur
+    cur = todosById.value.get(cur.parentId) || null
+  }
+  return null
+}
+
+const tabTodos = computed(() => {
+  const wantProject = viewTab.value === 'projects'
+  return store.state.todos.filter((t) => {
+    const root = rootOf(t)
+    return wantProject ? !!(root && root.projectId) : !(root && root.projectId)
+  })
+})
 
 const hits = computed(() => {
   const now = nowTs.value
   const dayStart = startOfDayTs(now)
-  const modeList = selectDueTodos(store.state.todos, dueMode.value, now)
+  const modeList = selectDueTodos(tabTodos.value, dueMode.value, now)
   const set = new Set()
   for (const t of modeList) {
     if (tagFilter.value && !(t.tagIds || []).includes(tagFilter.value)) continue
@@ -101,9 +160,9 @@ const hits = computed(() => {
   return set
 })
 
-const visible = computed(() => visibleTreeSet(store.state.todos, hits.value))
+const visible = computed(() => visibleTreeSet(tabTodos.value, hits.value))
 
-const roots = computed(() => todoRoots(store.state.todos).filter((r) => visible.value.has(r.id)))
+const roots = computed(() => todoRoots(tabTodos.value).filter((r) => visible.value.has(r.id)))
 
 const visibleCount = computed(() => roots.value.length)
 
@@ -166,6 +225,10 @@ function startFocus(todo) {
 
 .count-text {
   margin-left: auto;
+}
+
+.tabs-row {
+  padding-top: 2px;
 }
 
 .list-wrap {
