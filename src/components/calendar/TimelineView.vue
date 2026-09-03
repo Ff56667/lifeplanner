@@ -20,7 +20,8 @@
             :key="it.id"
             type="button"
             class="all-day-item"
-            :class="{ done: it.todo.completed }"
+            :class="{ done: it.todo.completed, 'tag-colored': hasTagColor(it.todo) }"
+            :style="itemBg(it.todo)"
             @click="$emit('item-click', it.todo)"
           >
             {{ it.todo.title }}
@@ -38,7 +39,7 @@
               type="button"
               class="time-item point"
               :class="{ done: it.todo.completed }"
-              :style="{ top: topOf(it, day) + 'px' }"
+              :style="{ ...itemBg(it.todo), top: topOf(it, day) + 'px' }"
               @click.stop="$emit('item-click', it.todo)"
             >
               {{ it.todo.title }}
@@ -48,7 +49,7 @@
               type="button"
               class="time-item bar"
               :class="it.kind === 'session' ? 'session' : 'range'"
-              :style="{ top: topOf(it, day) + 'px', height: Math.max(15, hOf(it, day)) + 'px' }"
+              :style="{ ...(it.kind === 'session' ? {} : itemBg(it.todo)), top: topOf(it, day) + 'px', height: Math.max(15, hOf(it, day)) + 'px' }"
               @click.stop="$emit(it.kind === 'session' ? 'session-click' : 'item-click', it.kind === 'session' ? it.session : it.todo)"
             >
               {{ labelOf(it) }}
@@ -133,6 +134,23 @@ function labelOf(it) {
   }
   return it.todo ? it.todo.title : ''
 }
+
+function firstTagColor(todo) {
+  if (!todo) return null
+  const id = (todo.tagIds || [])[0]
+  if (!id) return null
+  const tg = store.state.tags.find((t) => t.id === id)
+  return tg ? tg.color : null
+}
+
+function hasTagColor(todo) {
+  return !!firstTagColor(todo)
+}
+
+function itemBg(todo) {
+  const c = firstTagColor(todo)
+  return c ? { background: c, color: '#fff' } : null
+}
 </script>
 
 <style scoped>
@@ -207,6 +225,10 @@ function labelOf(it) {
 .all-day-item.done {
   text-decoration: line-through;
   opacity: 0.6;
+}
+
+.all-day-item.tag-colored {
+  color: #fff;
 }
 
 .body {

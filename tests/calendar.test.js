@@ -53,6 +53,24 @@ describe('日历三视图聚合', () => {
     w.unmount()
   })
 
+  it('任务板块背景跟随标签颜色（日视图与月视图）', async () => {
+    const d = today0()
+    const tg = store.addTag({ name: '工作', color: '#E11D48' })
+    store.addTodo({ title: '带标签全天', timeType: 'date', startAt: d, tagIds: [tg.id] })
+    const w = mount(CalendarView)
+    await nextTick()
+    const allDay = w.find('.all-day-item')
+    expect(allDay.attributes('style')).toContain('rgb(225, 29, 72)')
+    expect(allDay.classes()).toContain('tag-colored')
+    // 月视图
+    const segs = w.findAll('.seg-item')
+    await segs[2].trigger('click')
+    await nextTick()
+    const cellTodo = w.find('.cell-item.todo')
+    expect(cellTodo.attributes('style')).toContain('rgb(225, 29, 72)')
+    w.unmount()
+  })
+
   it('点时间轴空白打开预填当前时刻的新建任务', async () => {
     const w = mount(CalendarView)
     await nextTick()

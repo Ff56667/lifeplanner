@@ -18,7 +18,8 @@
             :key="'t' + it.todo.id"
             type="button"
             class="cell-item todo"
-            :class="{ done: it.todo.completed }"
+            :class="{ done: it.todo.completed, 'tag-colored': hasTagColor(it.todo) }"
+            :style="itemBg(it.todo)"
             @click.stop="$emit('item-click', it.todo)"
           >
             <i class="dot" />
@@ -77,6 +78,23 @@ function sessionText(day) {
   if (!list.length) return ''
   const total = list.reduce((a, s) => a + (s.session.durationMin || 0), 0)
   return `${list.length} 次 · ${total} 分钟`
+}
+
+function firstTagColor(todo) {
+  if (!todo) return null
+  const id = (todo.tagIds || [])[0]
+  if (!id) return null
+  const tg = store.state.tags.find((t) => t.id === id)
+  return tg ? tg.color : null
+}
+
+function hasTagColor(todo) {
+  return !!firstTagColor(todo)
+}
+
+function itemBg(todo) {
+  const c = firstTagColor(todo)
+  return c ? { background: c, color: '#fff' } : null
 }
 </script>
 
@@ -172,6 +190,14 @@ function sessionText(day) {
 .cell-item.todo.done {
   opacity: 0.55;
   text-decoration: line-through;
+}
+
+.cell-item.todo.tag-colored {
+  color: #fff;
+}
+
+.cell-item.todo.tag-colored .dot {
+  background: rgba(255, 255, 255, 0.9);
 }
 
 .cell-item.focus-text {
