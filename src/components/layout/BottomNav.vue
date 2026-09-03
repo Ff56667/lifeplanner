@@ -163,8 +163,8 @@ onBeforeUnmount(() => {
   bottom: 0;
   z-index: 50;
   height: var(--navbar-h);
-  background: var(--card);
-  border-top: 1px solid var(--line);
+  background: linear-gradient(0deg, color-mix(in srgb, var(--accent) 7%, var(--card)), color-mix(in srgb, var(--primary) 20%, var(--card)) 120%);
+  border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
   display: flex;
   padding-bottom: env(safe-area-inset-bottom);
   touch-action: pan-y;
@@ -201,6 +201,15 @@ onBeforeUnmount(() => {
 .nav-icon {
   position: relative;
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 30px;
+}
+
+.nav-tab.active .nav-icon {
+  border-radius: 12px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 24%, transparent), color-mix(in srgb, var(--primary-deep) 12%, transparent));
 }
 
 .grab-dot {

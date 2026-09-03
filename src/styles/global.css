@@ -110,12 +110,13 @@ a {
 }
 
 .btn-primary {
-  background: var(--primary);
+  background: linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--accent) 22%, var(--primary)));
   color: var(--primary-deep);
+  border: 1px solid color-mix(in srgb, var(--accent-deep) 12%, transparent);
 }
 
 .btn-accent {
-  background: var(--accent);
+  background: linear-gradient(135deg, var(--accent), var(--accent-deep));
   color: #fff;
 }
 
@@ -306,6 +307,25 @@ a {
 }
 
 /* ===== Neo-minimalism · 网格渐变背景与分层卡片（统一视觉语言） ===== */
+html body {
+  background:
+    radial-gradient(900px 720px at 6% -12%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 58%),
+    radial-gradient(820px 640px at 106% 2%, color-mix(in srgb, var(--primary-deep) 14%, transparent), transparent 60%),
+    radial-gradient(760px 620px at 40% 118%, color-mix(in srgb, var(--success) 12%, transparent), transparent 62%),
+    radial-gradient(520px 460px at 92% 40%, color-mix(in srgb, var(--warn) 9%, transparent), transparent 65%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+html[data-mode='dark'] body {
+  background:
+    radial-gradient(900px 720px at 6% -12%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 58%),
+    radial-gradient(820px 640px at 106% 2%, color-mix(in srgb, var(--primary-deep) 12%, transparent), transparent 60%),
+    radial-gradient(760px 620px at 40% 118%, color-mix(in srgb, var(--success) 9%, transparent), transparent 62%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
 html body::before {
   content: '';
   position: fixed;
@@ -313,8 +333,8 @@ html body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(640px 460px at 108% -8%, color-mix(in srgb, var(--primary-deep) 6%, transparent), transparent 60%),
-    radial-gradient(560px 420px at -6% 104%, color-mix(in srgb, var(--primary-deep) 5%, transparent), transparent 62%);
+    radial-gradient(640px 460px at 108% -8%, color-mix(in srgb, var(--primary-deep) 10%, transparent), transparent 60%),
+    radial-gradient(560px 420px at -6% 104%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 62%);
 }
 
 html body::after {

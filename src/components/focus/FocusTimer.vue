@@ -205,7 +205,7 @@ async function finish(kind) {
 
 .ring-progress {
   fill: none;
-  stroke: var(--primary-deep);
+  stroke: var(--accent-deep);
   stroke-width: 10;
   stroke-linecap: round;
   stroke-dasharray: 553;

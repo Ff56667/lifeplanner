@@ -245,7 +245,7 @@ function onRecorded() {
   width: 66px;
   height: 62px;
   border-radius: 16px;
-  background: var(--primary);
+  background: linear-gradient(160deg, var(--primary), color-mix(in srgb, var(--accent) 30%, var(--primary)));
   color: var(--primary-deep);
   font-weight: 800;
   font-size: 13px;

@@ -485,7 +485,7 @@ const todayReviewDone = computed(() => reviewsFor(store.state, 'day').some((r) =
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--primary-deep);
+  color: var(--accent-deep);
 }
 
 .more-btn {

@@ -31,9 +31,9 @@ const title = computed(() => route.meta.title || 'Ultimate Life System')
   position: sticky;
   top: 0;
   z-index: 40;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: linear-gradient(100deg, color-mix(in srgb, var(--card) 72%, var(--bg)), color-mix(in srgb, var(--primary) 26%, var(--card)) 55%, color-mix(in srgb, var(--accent) 10%, var(--card)));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--line);
 }
 
@@ -51,6 +51,18 @@ const title = computed(() => route.meta.title || 'Ultimate Life System')
   margin: 0;
   font-size: 17px;
   font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.topbar-title::before {
+  content: '';
+  width: 9px;
+  height: 22px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--accent), var(--primary-deep));
+  flex: none;
 }
 
 .top-btn {
