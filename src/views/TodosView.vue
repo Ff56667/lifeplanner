@@ -28,11 +28,10 @@
           <option value="">全部标签</option>
           <option v-for="tg in store.state.tags" :key="tg.id" :value="tg.id">{{ tg.name }}</option>
         </select>
-        <select v-model="statusFilter" class="select select-sm">
-          <option value="all">全部状态</option>
-          <option value="open">未完成</option>
-          <option value="done">已完成</option>
-        </select>
+        <label class="check-pill" title="只显示未完成任务">
+          <input v-model="onlyOpen" type="checkbox" />
+          <span>只显示未完成</span>
+        </label>
       </div>
     </div>
 
@@ -106,6 +105,13 @@ const tabOptions = [
 const dueMode = ref('all')
 const tagFilter = ref('')
 const statusFilter = ref('all')
+// 「只显示未完成」勾选 = 状态筛选开；取消勾选 = 全部
+const onlyOpen = computed({
+  get: () => statusFilter.value === 'open',
+  set: (v) => {
+    statusFilter.value = v ? 'open' : 'all'
+  },
+})
 const drawerId = ref(null)
 const nowTs = ref(Date.now())
 
@@ -201,6 +207,23 @@ function startFocus(todo) {
 </script>
 
 <style scoped>
+.check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.check-pill input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
 .todos-view {
   display: flex;
   flex-direction: column;

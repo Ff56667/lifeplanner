@@ -322,6 +322,23 @@ describe('TodosView 列表与筛选', () => {
     return { w: mount(TodosView, { global: { plugins: [router] } }), router }
   }
 
+  it('「只显示未完成」勾选后隐藏已完成任务', async () => {
+    const d = dayStart()
+    store.addTodo({ title: '活动项', timeType: 'date', startAt: d })
+    const done = store.addTodo({ title: '完成项', timeType: 'date', startAt: d })
+    store.toggleTodo(done.id, true)
+    const { w } = mountView()
+    expect(w.findAll('.task-row')).toHaveLength(2)
+    const cb = w.find('.check-pill input')
+    await cb.setValue(true)
+    expect(w.findAll('.task-row')).toHaveLength(1)
+    expect(w.text()).toContain('活动项')
+    expect(w.text()).not.toContain('完成项')
+    await cb.setValue(false)
+    expect(w.findAll('.task-row')).toHaveLength(2)
+    w.unmount()
+  })
+
   it('排序选项：自定义/按时间/按重要程度', async () => {
     const d = dayStart()
     // A order 0、无优先级、后天；B order 1、高优先级、今天；C order 2、中优先级、无时间
