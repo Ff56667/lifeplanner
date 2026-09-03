@@ -59,6 +59,37 @@ export function addYearsTs(t, n) {
   return d.getTime()
 }
 
+// 以“原锚点的日/时/分/秒”为准推进 k 个自然月或自然年（日期超限自动收敛到月末，闰年 2/29 → 2/28）
+export function addPeriodsKeepClock(ts, freq, k) {
+  const d = new Date(ts)
+  const day = d.getDate()
+  const h = d.getHours()
+  const min = d.getMinutes()
+  const s = d.getSeconds()
+  const ms = d.getMilliseconds()
+  let y = d.getFullYear()
+  let m = d.getMonth()
+  if (freq === 'monthly') {
+    const idx = y * 12 + m + k
+    y = Math.floor(idx / 12)
+    m = idx % 12
+  } else if (freq === 'yearly') {
+    y += k
+  }
+  const last = new Date(y, m + 1, 0).getDate()
+  const nd = new Date(y, m, Math.min(day, last))
+  nd.setHours(h, min, s, ms)
+  return nd.getTime()
+}
+
+export function nextRecurrenceTs(ts, freq, step = 1) {
+  const k = Math.max(1, Math.round(step) || 1)
+  if (freq === 'weekly') return addDaysTs(ts, 7 * k)
+  if (freq === 'monthly') return addPeriodsKeepClock(ts, 'monthly', k)
+  if (freq === 'yearly') return addPeriodsKeepClock(ts, 'yearly', k)
+  return addDaysTs(ts, k)
+}
+
 export function todayTs(now = Date.now()) {
   return startOfDayTs(now)
 }

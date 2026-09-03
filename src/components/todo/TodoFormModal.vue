@@ -20,6 +20,19 @@
       <DateTimeFields v-model="form.time" />
     </div>
 
+    <div v-if="form.time.timeType !== 'none'" class="field">
+      <span class="field-label">循环</span>
+      <div class="row gap8 wrap">
+        <SegControl :model-value="recurFreq" :options="recurOptions" @update:model-value="recurFreq = $event" />
+        <div v-if="recurFreq !== 'none'" class="row gap6">
+          <span class="muted">每</span>
+          <input v-model.number="recurStep" type="number" min="1" max="365" class="input step-input" @change="clampStep" />
+          <span class="muted">{{ stepUnit }}</span>
+        </div>
+      </div>
+      <p class="muted rec-tip">完成后自动生成下一期任务，历史完成记录保留</p>
+    </div>
+
     <div class="field">
       <span class="field-label">标签</span>
       <TagPicker v-model="form.tagIds" />
@@ -45,6 +58,7 @@ import { store } from '../../store.js'
 import { todoChildren, todoRoots, subtreeIds } from '../../selectors.js'
 import DateTimeFields from '../form/DateTimeFields.vue'
 import TagPicker from '../form/TagPicker.vue'
+import SegControl from '../ui/SegControl.vue'
 import { showToast } from '../../ui.js'
 
 const props = defineProps({
@@ -64,6 +78,7 @@ function initForm() {
     note: props.todo ? props.todo.note : '',
     parentId: props.todo ? props.todo.parentId : props.defaultParentId,
     tagIds: props.todo ? [...(props.todo.tagIds || [])] : [],
+    recurrence: props.todo ? props.todo.recurrence : null,
     time: {
       timeType: props.todo ? props.todo.timeType : base.timeType,
       startAt: props.todo ? props.todo.startAt : base.startAt,
@@ -74,6 +89,25 @@ function initForm() {
 
 const form = ref(initForm())
 const err = ref('')
+
+const recurFreq = ref(form.value.recurrence ? form.value.recurrence.freq : 'none')
+const recurStep = ref(form.value.recurrence ? form.value.recurrence.step || 1 : 1)
+
+const recurOptions = [
+  { label: '不重复', value: 'none' },
+  { label: '每日', value: 'daily' },
+  { label: '每周', value: 'weekly' },
+  { label: '每月', value: 'monthly' },
+  { label: '每年', value: 'yearly' },
+]
+
+const REC_UNIT = { daily: '天', weekly: '周', monthly: '个月', yearly: '年' }
+
+const stepUnit = computed(() => REC_UNIT[recurFreq.value] || '')
+
+function clampStep() {
+  recurStep.value = Math.max(1, Math.round(recurStep.value) || 1)
+}
 
 const parentOptions = computed(() => {
   const exclude = new Set()
@@ -114,6 +148,7 @@ function save() {
     startAt: time.startAt,
     endAt: time.endAt,
     tagIds: form.value.tagIds,
+    recurrence: time.timeType === 'none' || recurFreq.value === 'none' ? null : { freq: recurFreq.value, step: Math.max(1, recurStep.value || 1) },
   }
   if (editing.value) {
     store.updateTodo(props.todo.id, payload)
@@ -137,6 +172,16 @@ function save() {
 .err-text {
   color: var(--danger);
   font-size: 13px;
+}
+
+.rec-tip {
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+
+.step-input {
+  width: 74px;
+  padding: 5px 8px;
 }
 
 .form-actions {

@@ -65,6 +65,16 @@ export function fileDateStamp() {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`
 }
 
+export function recurText(recurrence) {
+  if (!recurrence) return ''
+  const unit = { daily: '天', weekly: '周', monthly: '个月', yearly: '年' }[recurrence.freq]
+  const step = Math.max(1, recurrence.step || 1)
+  if (step === 1) {
+    return { daily: '每天', weekly: '每周', monthly: '每月', yearly: '每年' }[recurrence.freq] || ''
+  }
+  return `每 ${step} ${unit}`
+}
+
 export function fmtFullDate(ts) {
   return `${fmtDate(ts)} ${weekdayOf(ts)}`
 }

@@ -1,6 +1,7 @@
 import { reactive } from 'vue'
 import { db } from './db.js'
 import { applyTheme } from './theme.js'
+import { nextRecurrenceTs } from './utils/date.js'
 
 export function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
@@ -26,7 +27,7 @@ export function defaultState() {
   }
 }
 
-const TODO_PATCH_KEYS = ['title', 'note', 'timeType', 'startAt', 'endAt', 'tagIds', 'parentId']
+const TODO_PATCH_KEYS = ['title', 'note', 'timeType', 'startAt', 'endAt', 'tagIds', 'parentId', 'recurrence', 'priority']
 const PROJECT_PATCH_KEYS = ['name', 'type', 'desc', 'totalWorkload', 'workloadUnit', 'deadline', 'tagIds', 'completed', 'completedAt', 'progressMode']
 const SUBTASK_PATCH_KEYS = ['name', 'status', 'dueAt', 'onHome', 'tagIds', 'estimatedHours']
 const CHECKIN_PATCH_KEYS = ['name', 'unit', 'dailyTargetCount', 'fixedDurationMin', 'startDate', 'endDate']
@@ -82,7 +83,7 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
   }
 
   // ---------- 待办 ----------
-  function addTodo({ title, note = '', timeType = 'none', startAt = null, endAt = null, tagIds = [], parentId = null } = {}) {
+  function addTodo({ title, note = '', timeType = 'none', startAt = null, endAt = null, tagIds = [], parentId = null, recurrence = null, priority = null } = {}) {
     const todo = {
       id: uid(),
       title,
@@ -92,6 +93,8 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
       endAt,
       tagIds: tagIds || [],
       parentId,
+      recurrence: recurrence || null,
+      priority: priority || null,
       completed: false,
       completedAt: null,
       order: state.todos.length,
@@ -142,12 +145,40 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     scheduleSave()
   }
 
+  function spawnRecurring(t) {
+    const rec = t.recurrence
+    if (!rec || t.startAt == null) return
+    const nextStart = nextRecurrenceTs(t.startAt, rec.freq, rec.step || 1)
+    if (nextStart <= t.startAt) return
+    const delta = nextStart - t.startAt
+    const sameParent = t.parentId ? state.todos.filter((x) => x.parentId === t.parentId) : state.todos.filter((x) => !x.parentId)
+    const nextOrder = sameParent.length ? Math.max(...sameParent.map((x) => x.order || 0)) + 1 : 0
+    const copy = {
+      id: uid(),
+      title: t.title,
+      note: t.note,
+      timeType: t.timeType,
+      startAt: nextStart,
+      endAt: t.endAt != null ? t.endAt + delta : null,
+      tagIds: [...(t.tagIds || [])],
+      parentId: t.parentId,
+      recurrence: rec,
+      priority: t.priority || null,
+      completed: false,
+      completedAt: null,
+      order: nextOrder,
+      createdAt: now(),
+    }
+    state.todos.push(copy)
+  }
+
   function toggleTodo(id, done) {
     const t = state.todos.find((x) => x.id === id)
     if (!t) return
     const target = done != null ? done : !t.completed
     t.completed = target
     t.completedAt = target ? now() : null
+    if (target) spawnRecurring(t)
     scheduleSave()
   }
 

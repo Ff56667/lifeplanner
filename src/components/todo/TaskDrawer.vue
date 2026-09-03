@@ -17,6 +17,10 @@
           <dt>时间</dt>
           <dd>{{ timeText }}</dd>
         </div>
+        <div v-if="recurrenceText" class="meta-row">
+          <dt>循环</dt>
+          <dd>{{ recurrenceText }}（完成后自动生成下一期）</dd>
+        </div>
         <div v-if="todo.tagIds.length" class="meta-row">
           <dt>标签</dt>
           <dd><TagChips :tag-ids="todo.tagIds" /></dd>
@@ -74,7 +78,7 @@
 import { computed } from 'vue'
 import { store } from '../../store.js'
 import { todoChildren, todoOverdue, subtreeStats, sessionsOfTarget } from '../../selectors.js'
-import { todoTimeText } from '../../format.js'
+import { todoTimeText, recurText } from '../../format.js'
 import { fmtDateTime, fmtDurationMin } from '../../utils/date.js'
 import { askConfirm, showToast } from '../../ui.js'
 import Drawer from '../ui/Drawer.vue'
@@ -94,6 +98,7 @@ const children = computed(() => (todo.value ? todoChildren(store.state.todos, to
 const stats = computed(() => (todo.value ? subtreeStats(store.state.todos, todo.value.id) : { done: 0 }))
 const doneCount = computed(() => stats.value.done)
 const timeText = computed(() => (todo.value ? todoTimeText(todo.value) : ''))
+const recurrenceText = computed(() => (todo.value ? recurText(todo.value.recurrence) : ''))
 const note = computed(() => (todo.value ? todo.value.note : ''))
 const isOverdue = computed(() => (todo.value ? todoOverdue(todo.value, Date.now()) : false))
 const sessions = computed(() => (todo.value ? sessionsOfTarget(store.state.sessions, 'todo', todo.value.id) : []))

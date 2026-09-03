@@ -58,6 +58,52 @@ describe('TodoFormModal 新建/编辑', () => {
     expect(t.parentId).toBeNull()
   })
 
+  it('新建精确到秒的时间点任务并设置每周循环', async () => {
+    const w = mount(TodoFormModal)
+    await w.find('input.input').setValue('例会')
+    const segBtns = w.findAll('.seg-item')
+    await segBtns[2].trigger('click') // 时间点 datetime
+    const dateInputs = w.findAll('input[type="date"]')
+    const timeInputs = w.findAll('input[type="time"]')
+    dateInputs[0].element.value = '2026-09-02'
+    await dateInputs[0].trigger('change')
+    timeInputs[0].element.value = '09:00:00'
+    await timeInputs[0].trigger('change')
+    // 选中“每周”循环
+    const allSegs = w.findAll('.seg-item')
+    const weeklyBtn = allSegs.find((b) => b.text() === '每周')
+    await weeklyBtn.trigger('click')
+    await w.find('.btn-primary').trigger('click')
+    const t = store.state.todos[0]
+    expect(t.recurrence).toEqual({ freq: 'weekly', step: 1 })
+  })
+
+  it('循环步长可自定义为每 N 个周期', async () => {
+    const w = mount(TodoFormModal)
+    await w.find('input.input').setValue('健身')
+    const segBtns = w.findAll('.seg-item')
+    await segBtns[2].trigger('click')
+    const dateInputs = w.findAll('input[type="date"]')
+    dateInputs[0].element.value = '2026-09-02'
+    await dateInputs[0].trigger('change')
+    const allSegs = w.findAll('.seg-item')
+    const dailyBtn = allSegs.find((b) => b.text() === '每日')
+    await dailyBtn.trigger('click')
+    const stepInput = w.findAll('input.input').find((i) => i.attributes('type') === 'number')
+    await stepInput.setValue('3')
+    await w.find('.btn-primary').trigger('click')
+    expect(store.state.todos[0].recurrence).toEqual({ freq: 'daily', step: 3 })
+  })
+
+  it('时间点任务选择“不重复”不写入循环', async () => {
+    const w = mount(TodoFormModal)
+    await w.find('input.input').setValue('一次性')
+    const segBtns = w.findAll('.seg-item')
+    await segBtns[2].trigger('click')
+    await w.find('.btn-primary').trigger('click')
+    expect(store.state.todos[0].recurrence).toBeNull()
+  })
+
   it('新建精确到秒的时间点任务', async () => {
     const w = mount(TodoFormModal)
     await w.find('input.input').setValue('开会')

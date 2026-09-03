@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { makeStore, MIN, HOUR } from './helpers.js'
 import { defaultState, normalizeData } from '../src/store.js'
+import { parseDateStr, parseDateTimeStr } from '../src/utils/date.js'
 
 describe('待办 actions', () => {
   let store
@@ -35,6 +36,41 @@ describe('待办 actions', () => {
     store.toggleTodo(t.id, false)
     expect(store.state.todos[0].completed).toBe(false)
     expect(store.state.todos[0].completedAt).toBeNull()
+  })
+
+  it('完成循环任务自动生成下一期副本并保留历史', () => {
+    const t0 = parseDateTimeStr('2026-09-02 09:00:00')
+    const t = store.addTodo({ title: '每日背单词', timeType: 'datetime', startAt: t0, recurrence: { freq: 'daily', step: 1 } })
+    store.toggleTodo(t.id, true)
+    expect(store.state.todos).toHaveLength(2)
+    const [oldT, next] = store.state.todos
+    expect(oldT.completed).toBe(true)
+    expect(oldT.completedAt).toBe(1000000000000)
+    expect(next.id).not.toBe(oldT.id)
+    expect(next.title).toBe('每日背单词')
+    expect(next.completed).toBe(false)
+    expect(next.startAt).toBe(parseDateTimeStr('2026-09-03 09:00:00'))
+    expect(next.recurrence).toEqual({ freq: 'daily', step: 1 })
+  })
+
+  it('循环时间段任务按同样时长平移', () => {
+    const t0 = parseDateTimeStr('2026-09-02 09:00:00')
+    const t = store.addTodo({ title: '每周例会', timeType: 'range', startAt: t0, endAt: t0 + 3600000, recurrence: { freq: 'weekly', step: 1 } })
+    store.toggleTodo(t.id, true)
+    const next = store.state.todos.find((x) => x.id !== t.id)
+    expect(next.startAt).toBe(parseDateTimeStr('2026-09-09 09:00:00'))
+    expect(next.endAt).toBe(parseDateTimeStr('2026-09-09 09:00:00') + 3600000)
+  })
+
+  it('无时间任务或取消勾选不生成循环副本', () => {
+    const a = store.addTodo({ title: '无时间任务', recurrence: { freq: 'daily', step: 1 } })
+    store.toggleTodo(a.id, true)
+    expect(store.state.todos).toHaveLength(1)
+    const b = store.addTodo({ title: '循环任务', timeType: 'date', startAt: parseDateStr('2026-09-02'), recurrence: { freq: 'daily', step: 1 } })
+    store.toggleTodo(b.id, true)
+    store.toggleTodo(store.state.todos.find((x) => x.title === '循环任务').id, false)
+    // 撤销完成不新增副本
+    expect(store.state.todos.length).toBe(3)
   })
 
   it('deleteTodo 级联删除整棵子树', () => {

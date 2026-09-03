@@ -19,6 +19,7 @@ import {
   weekDaysTs,
   monthGridTs,
   minuteOfDayTs,
+  nextRecurrenceTs,
   PERIOD_TYPES,
   PERIOD_TYPE_LABEL,
 } from '../src/utils/date.js'
@@ -130,6 +131,24 @@ describe('日期：杂项', () => {
     expect(minuteOfDayTs(parseDateTimeStr('2026-09-02 08:05:00'))).toBe(485)
     expect(minuteOfDayTs(parseDateTimeStr('2026-09-02 00:00:00'))).toBe(0)
     expect(minuteOfDayTs(parseDateTimeStr('2026-09-02 23:59:00'))).toBe(1439)
+  })
+
+  it('nextRecurrenceTs 按日/周/月/年推进并保持时分秒', () => {
+    const base = parseDateTimeStr('2026-09-02 09:30:00')
+    expect(fmtDateTime(nextRecurrenceTs(base, 'daily', 1), true)).toBe('2026-09-03 09:30:00')
+    expect(fmtDateTime(nextRecurrenceTs(base, 'weekly', 1), true)).toBe('2026-09-09 09:30:00')
+    expect(fmtDateTime(nextRecurrenceTs(base, 'weekly', 2), true)).toBe('2026-09-16 09:30:00')
+    expect(fmtDateTime(nextRecurrenceTs(base, 'monthly', 1), true)).toBe('2026-10-02 09:30:00')
+    expect(fmtDateTime(nextRecurrenceTs(base, 'monthly', 3), true)).toBe('2026-12-02 09:30:00')
+    expect(fmtDateTime(nextRecurrenceTs(base, 'yearly', 1), true)).toBe('2027-09-02 09:30:00')
+  })
+
+  it('nextRecurrenceTs 月尾与闰年自动收敛日期', () => {
+    const jan31 = parseDateTimeStr('2026-01-31 08:00:00')
+    expect(fmtDate(nextRecurrenceTs(jan31, 'monthly', 1))).toBe('2026-02-28')
+    expect(fmtDate(nextRecurrenceTs(jan31, 'monthly', 2))).toBe('2026-03-31')
+    const leap = parseDateTimeStr('2024-02-29 08:00:00')
+    expect(fmtDate(nextRecurrenceTs(leap, 'yearly', 1))).toBe('2025-02-28')
   })
 
   it('fmtDurationMin', () => {
