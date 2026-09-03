@@ -333,9 +333,9 @@ describe('复盘 actions', () => {
 describe('设置与持久化', () => {
   it('setSetting 白名单与主题联动', () => {
     const { store } = makeStore()
-    store.setSetting('theme', 'teal')
-    expect(store.state.settings.theme).toBe('teal')
-    expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#5CDBD3')
+    store.setSetting('theme', 'fog')
+    expect(store.state.settings.theme).toBe('fog')
+    expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#E4EBF0')
     store.setSetting('badKey', 1)
     expect(store.state.settings.badKey).toBeUndefined()
   })
@@ -395,7 +395,7 @@ describe('设置与持久化', () => {
     await store.persistNow()
     await store.clearAll()
     expect(store.state.todos).toHaveLength(0)
-    expect(store.state.settings.theme).toBe('mint')
+    expect(store.state.settings.theme).toBe('ink')
     const backup = await dbImpl.restoreBackup()
     expect(backup.todos).toHaveLength(1)
   })

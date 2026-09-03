@@ -11,7 +11,7 @@ export function defaultState() {
   return {
     version: 1,
     settings: {
-      theme: 'mint',
+      theme: 'ink',
       mode: 'light',
       style: 'glass',
       pomodoroFocusMin: 25,

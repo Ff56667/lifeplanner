@@ -4,13 +4,7 @@
       <h2 class="s-title"><Icon name="settings" :size="16" /> 外观主题</h2>
 
       <div class="field">
-        <span class="field-label">视觉风格</span>
-        <SegControl :model-value="store.state.settings.style" :options="styleOptions" @update:model-value="store.setSetting('style', $event)" />
-        <p class="muted style-desc">{{ styleDesc }}</p>
-      </div>
-
-      <div class="field">
-        <span class="field-label">配色方案</span>
+        <span class="field-label">主题配色</span>
         <div class="theme-grid">
           <button
             v-for="t in PALETTE_LIST"
@@ -91,7 +85,7 @@
     <section class="card s-card">
       <h2 class="s-title"><Icon name="checkCircle" :size="16" /> 关于</h2>
       <p class="muted desc">
-        Ultimate Life System v2.1.3 · 本地任务与项目管理<br />
+        Ultimate Life System v2.1.4 · 本地任务与项目管理<br />
         数据存放于本机 IndexedDB，无需账号，离线可用。
       </p>
     </section>
@@ -113,7 +107,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { store } from '../store.js'
-import { PALETTE_LIST, STYLE_LIST } from '../theme.js'
+import { PALETTE_LIST } from '../theme.js'
 import SegControl from '../components/ui/SegControl.vue'
 import { showToast } from '../ui.js'
 import { askConfirm } from '../ui.js'
@@ -121,12 +115,6 @@ import { fileDateStamp } from '../format.js'
 import Icon from '../components/ui/Icon.vue'
 import BaseModal from '../components/ui/BaseModal.vue'
 import Switch from '../components/ui/Switch.vue'
-
-const styleOptions = STYLE_LIST.map((s) => ({ label: s.name, value: s.id }))
-const styleDesc = computed(() => {
-  const s = STYLE_LIST.find((x) => x.id === store.state.settings.style) || STYLE_LIST[0]
-  return s.desc
-})
 
 
 const focusMin = ref(store.state.settings.pomodoroFocusMin)

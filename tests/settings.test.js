@@ -24,27 +24,24 @@ function mountView() {
 }
 
 describe('设置页', () => {
-  it('展示 8 套配色并支持切换，全局 CSS 变量联动', async () => {
+  it('展示 3 套主题并支持切换，全局 CSS 变量联动', async () => {
     const w = mountView()
-    expect(w.findAll('.theme-card')).toHaveLength(8)
+    expect(w.findAll('.theme-card')).toHaveLength(3)
     expect(w.findAll('.theme-card')[0].classes()).toContain('on')
     await w.findAll('.theme-card')[1].trigger('click')
-    expect(store.state.settings.theme).toBe('aqua')
-    expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#5CE1C6')
+    expect(store.state.settings.theme).toBe('fog')
+    expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#E4EBF0')
     await nextTick()
     expect(w.findAll('.theme-card')[1].classes()).toContain('on')
     w.unmount()
   })
 
-  it('明暗模式与视觉风格一键切换', async () => {
+  it('明暗模式一键切换', async () => {
     const w = mountView()
     const segs = w.findAll('.seg-item')
     await segs.find((b) => b.text().includes('深色')).trigger('click')
     expect(store.state.settings.mode).toBe('dark')
     expect(document.documentElement.dataset.mode).toBe('dark')
-    await segs.find((b) => b.text().includes('多巴胺')).trigger('click')
-    expect(store.state.settings.style).toBe('dopamine')
-    expect(document.documentElement.classList.contains('style-dopamine')).toBe(true)
     await segs.find((b) => b.text().includes('浅色')).trigger('click')
     expect(document.documentElement.dataset.mode).toBe('light')
     w.unmount()
