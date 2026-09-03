@@ -208,6 +208,17 @@ describe('CheckinsView', () => {
     w.unmount()
   })
 
+  it('卡片专注按钮拉起针对该打卡项目的番茄专注', async () => {
+    const c = store.addCheckin({ name: '晨跑', dailyTargetCount: 1 })
+    const { w } = mountView()
+    await nextTick()
+    await w.find('.focus-mini').trigger('click')
+    expect(store.focusState.visible).toBe(true)
+    expect(store.focusState.targetType).toBe('checkin')
+    expect(store.focusState.targetId).toBe(c.id)
+    w.unmount()
+  })
+
   it('带结束日期的项目显示倒计时/已结束徽章', async () => {
     const today = startOfDayTs(Date.now())
     store.addCheckin({ name: '限时挑战', dailyTargetCount: 1, endDate: today + 3 * DAY_MS })

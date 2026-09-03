@@ -80,11 +80,15 @@ const busy = computed(() => store.focusState.phase === 'run' || store.focusState
 
 const targetDesc = computed(() => {
   const f = store.focusState
+  if (f.targetType === 'checkin') {
+    const c = store.state.checkins.find((x) => x.id === f.targetId)
+    return c ? `${c.name}（打卡）` : ''
+  }
   if (f.targetType === 'todo') {
     const t = store.state.todos.find((x) => x.id === f.targetId)
     return t ? t.title : ''
   }
-  if (f.targetType === 'projectSub' || f.targetType === 'todo') {
+  if (f.targetType === 'projectSub') {
     const t = store.state.todos.find((x) => x.id === f.targetId)
     if (!t) return ''
     const p = t.projectId ? store.state.projects.find((x) => x.id === t.projectId) : null
@@ -103,11 +107,15 @@ const goalPct = computed(() => {
 })
 
 function targetNameOf(s) {
+  if (s.targetType === 'checkin') {
+    const c = store.state.checkins.find((x) => x.id === s.targetId)
+    return c ? `${c.name}（打卡）` : '已删除打卡'
+  }
   if (s.targetType === 'todo') {
     const t = store.state.todos.find((x) => x.id === s.targetId)
     return t ? t.title : '已删除任务'
   }
-  if (s.targetType === 'projectSub' || s.targetType === 'todo') {
+  if (s.targetType === 'projectSub') {
     const t = store.state.todos.find((x) => x.id === s.targetId)
     if (!t) return '已删除任务'
     const p = t.projectId ? store.state.projects.find((x) => x.id === t.projectId) : null

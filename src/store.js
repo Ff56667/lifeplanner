@@ -539,6 +539,10 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
         durationMin,
         plannedMinutes: mode === 'pomodoro' ? state.settings.pomodoroFocusMin : null,
       })
+      // 打卡项目专注：完成一轮番茄自动记为一次打卡（时长型计入 minutes）
+      if (auto && targetType === 'checkin' && targetId && state.checkins.some((c) => c.id === targetId)) {
+        addCheckinRecord(targetId, { count: 1, durationMin, at: t, note: '专注完成' })
+      }
     }
     focusState.accumMs = 0
     focusState.runStartTs = 0

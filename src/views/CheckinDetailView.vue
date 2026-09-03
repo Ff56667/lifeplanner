@@ -16,6 +16,9 @@
           <button type="button" class="btn btn-primary btn-sm check-now" @click="doCheckin($event.currentTarget)">
             <Icon name="checkCircle" :size="14" /> {{ todayMet ? '再记一次' : '记一次打卡' }}
           </button>
+          <button type="button" class="btn btn-outline btn-sm" :disabled="!active" @click="startCheckinFocus">
+            <Icon name="timer" :size="13" /> 专注
+          </button>
           <button type="button" class="btn btn-outline btn-sm" @click="editOpen = true">
             <Icon name="edit" :size="13" /> 编辑
           </button>
@@ -151,6 +154,14 @@ const stats = computed(() => {
 })
 
 let lastBtn = null
+
+function startCheckinFocus() {
+  if (!checkin.value || !active.value) {
+    showToast('打卡项目已过期', 'err')
+    return
+  }
+  store.openFocus({ mode: 'pomodoro', targetType: 'checkin', targetId: checkin.value.id })
+}
 
 function doCheckin(btn) {
   if (!active.value) {

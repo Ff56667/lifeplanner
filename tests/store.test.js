@@ -484,6 +484,24 @@ describe('专注状态机', () => {
     expect(store.focusState.phase).toBe('idle')
   })
 
+  it('打卡项目专注：一轮番茄完成自动记一次打卡（含时长）', () => {
+    const { store, clock } = makeStore()
+    const c = store.addCheckin({ name: '冥想', dailyTargetCount: 1, fixedDurationMin: 25 })
+    store.startFocusRun({ mode: 'pomodoro', targetType: 'checkin', targetId: c.id })
+    clock.v += 25 * MIN
+    store.focusTick()
+    expect(store.focusState.phase).toBe('break')
+    expect(store.state.sessions).toHaveLength(1)
+    expect(store.state.sessions[0].targetType).toBe('checkin')
+    expect(store.state.sessions[0].targetId).toBe(c.id)
+    expect(store.state.checkinRecords).toHaveLength(1)
+    const r = store.state.checkinRecords[0]
+    expect(r.checkinId).toBe(c.id)
+    expect(r.count).toBe(1)
+    expect(r.durationMin).toBe(25)
+    expect(r.note).toBe('专注完成')
+  })
+
   it('breakRemainMs 与 skipBreak', () => {
     const { store, clock } = makeStore()
     store.startFocusRun({ mode: 'pomodoro' })

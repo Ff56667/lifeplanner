@@ -44,16 +44,27 @@
               </span>
             </div>
           </div>
-          <button
-            type="button"
-            class="checkin-btn"
-            :class="{ met: it.met }"
-            :disabled="!it.active"
-            @click.stop="doCheckin(it, $event.currentTarget)"
-          >
-            <Icon name="checkCircle" :size="18" />
-            <span>{{ it.met ? '已完成' : '打卡' }}</span>
-          </button>
+          <div class="row gap6 c-actions">
+            <button
+              type="button"
+              class="icon-btn focus-mini"
+              :disabled="!it.active"
+              title="开始专注打卡"
+              @click.stop="focusCheckin(it)"
+            >
+              <Icon name="timer" :size="17" />
+            </button>
+            <button
+              type="button"
+              class="checkin-btn"
+              :class="{ met: it.met }"
+              :disabled="!it.active"
+              @click.stop="doCheckin(it, $event.currentTarget)"
+            >
+              <Icon name="checkCircle" :size="18" />
+              <span>{{ it.met ? '已完成' : '打卡' }}</span>
+            </button>
+          </div>
         </div>
       </div>
     </template>
@@ -114,6 +125,11 @@ function openCreate() {
 }
 
 let lastBtn = null
+
+function focusCheckin(it) {
+  if (!it.active || !it.checkin) return
+  store.openFocus({ mode: 'pomodoro', targetType: 'checkin', targetId: it.checkin.id })
+}
 
 function doCheckin(it, btn) {
   if (!it.active) return
@@ -249,6 +265,27 @@ function onRecorded() {
 
 .today-text.met {
   color: var(--success);
+}
+
+.focus-mini {
+  align-self: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.focus-mini:active {
+  transform: scale(0.94);
+}
+
+.focus-mini:disabled {
+  opacity: 0.4;
 }
 
 .checkin-btn {
