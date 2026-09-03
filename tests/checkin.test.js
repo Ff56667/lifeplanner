@@ -210,7 +210,7 @@ describe('CheckinsView', () => {
 
   it('卡片专注按钮拉起针对该打卡项目的番茄专注', async () => {
     const c = store.addCheckin({ name: '晨跑', dailyTargetCount: 1 })
-    const { w } = mountView()
+    const w = mountView()
     await nextTick()
     await w.find('.focus-mini').trigger('click')
     expect(store.focusState.visible).toBe(true)
