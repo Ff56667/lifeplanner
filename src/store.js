@@ -1,0 +1,598 @@
+import { reactive } from 'vue'
+import { db } from './db.js'
+import { applyTheme } from './theme.js'
+
+export function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
+}
+
+export function defaultState() {
+  return {
+    version: 1,
+    settings: {
+      theme: 'mint',
+      pomodoroFocusMin: 25,
+      pomodoroBreakMin: 5,
+      dailyFocusGoalMin: 120,
+    },
+    tags: [],
+    todos: [],
+    projects: [],
+    projectSubTasks: [],
+    checkins: [],
+    checkinRecords: [],
+    sessions: [],
+    reviews: [],
+  }
+}
+
+const TODO_PATCH_KEYS = ['title', 'note', 'timeType', 'startAt', 'endAt', 'tagIds', 'parentId']
+const PROJECT_PATCH_KEYS = ['name', 'type', 'desc', 'totalWorkload', 'workloadUnit', 'deadline', 'tagIds', 'completed', 'completedAt']
+const SUBTASK_PATCH_KEYS = ['name', 'status', 'dueAt', 'onHome', 'tagIds']
+const CHECKIN_PATCH_KEYS = ['name', 'unit', 'dailyTargetCount', 'fixedDurationMin', 'startDate', 'endDate']
+const REVIEW_PATCH_KEYS = ['type', 'periodDate', 'fields']
+const TAG_PATCH_KEYS = ['name', 'color']
+const SETTINGS_KEYS = ['theme', 'pomodoroFocusMin', 'pomodoroBreakMin', 'dailyFocusGoalMin']
+
+function patch(obj, patchObj, keys) {
+  for (const k of keys) {
+    if (k in patchObj) obj[k] = patchObj[k]
+  }
+}
+
+export function normalizeData(raw) {
+  const def = defaultState()
+  const out = { ...def }
+  if (raw && typeof raw === 'object') {
+    if (typeof raw.version === 'number') out.version = raw.version
+    for (const arr of ['tags', 'todos', 'projects', 'projectSubTasks', 'checkins', 'checkinRecords', 'sessions', 'reviews']) {
+      if (Array.isArray(raw[arr])) out[arr] = raw[arr]
+    }
+    if (raw.settings && typeof raw.settings === 'object') {
+      out.settings = { ...def.settings, ...raw.settings }
+    }
+  }
+  return out
+}
+
+export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
+  const state = reactive(defaultState())
+  const focusState = reactive({
+    visible: false,
+    mode: 'pomodoro',
+    phase: 'idle', // idle | run | pause | break
+    targetType: 'none', // none | todo | projectSub
+    targetId: null,
+    runStartTs: 0,
+    accumMs: 0,
+    breakStartTs: 0,
+  })
+
+  let saveTimer = null
+  let saveSeq = Promise.resolve()
+
+  function persistNow() {
+    saveSeq = saveSeq.then(() => dbImpl.save(state)).catch((e) => console.error('[store] 保存失败', e))
+    return saveSeq
+  }
+
+  function scheduleSave() {
+    clearTimeout(saveTimer)
+    saveTimer = setTimeout(() => persistNow(), 500)
+  }
+
+  // ---------- 待办 ----------
+  function addTodo({ title, note = '', timeType = 'none', startAt = null, endAt = null, tagIds = [], parentId = null } = {}) {
+    const todo = {
+      id: uid(),
+      title,
+      note,
+      timeType,
+      startAt,
+      endAt,
+      tagIds: tagIds || [],
+      parentId,
+      completed: false,
+      completedAt: null,
+      order: state.todos.length,
+      createdAt: now(),
+    }
+    state.todos.push(todo)
+    scheduleSave()
+    return todo
+  }
+
+  function updateTodo(id, p) {
+    const t = state.todos.find((x) => x.id === id)
+    if (!t) return null
+    patch(t, p, TODO_PATCH_KEYS)
+    if ('timeType' in p) {
+      if (p.timeType === 'none') {
+        t.startAt = null
+        t.endAt = null
+      } else if (p.timeType === 'date') {
+        t.startAt = t.startAt != null ? new Date(new Date(t.startAt).getFullYear(), new Date(t.startAt).getMonth(), new Date(t.startAt).getDate()).getTime() : null
+        t.endAt = null
+      } else if (p.timeType === 'datetime') {
+        t.endAt = null
+      }
+    }
+    scheduleSave()
+    return t
+  }
+
+  function subtreeIds(id) {
+    const out = [id]
+    const stack = [id]
+    while (stack.length) {
+      const pid = stack.pop()
+      for (const t of state.todos) {
+        if (t.parentId === pid) {
+          out.push(t.id)
+          stack.push(t.id)
+        }
+      }
+    }
+    return out
+  }
+
+  function deleteTodo(id) {
+    const ids = new Set(subtreeIds(id))
+    state.todos = state.todos.filter((t) => !ids.has(t.id))
+    scheduleSave()
+  }
+
+  function toggleTodo(id, done) {
+    const t = state.todos.find((x) => x.id === id)
+    if (!t) return
+    const target = done != null ? done : !t.completed
+    t.completed = target
+    t.completedAt = target ? now() : null
+    scheduleSave()
+  }
+
+  // ---------- 项目 ----------
+  function addProject({ name, type = '学习', desc = '', totalWorkload = 0, workloadUnit = '小时', deadline = null, tagIds = [] } = {}) {
+    const p = {
+      id: uid(),
+      name,
+      type,
+      desc,
+      totalWorkload,
+      workloadUnit,
+      deadline,
+      tagIds: tagIds || [],
+      completed: false,
+      completedAt: null,
+      order: state.projects.length,
+      createdAt: now(),
+    }
+    state.projects.push(p)
+    scheduleSave()
+    return p
+  }
+
+  function updateProject(id, p) {
+    const proj = state.projects.find((x) => x.id === id)
+    if (!proj) return null
+    patch(proj, p, PROJECT_PATCH_KEYS)
+    scheduleSave()
+    return proj
+  }
+
+  function deleteProject(id) {
+    state.projects = state.projects.filter((p) => p.id !== id)
+    state.projectSubTasks = state.projectSubTasks.filter((s) => s.projectId !== id)
+    scheduleSave()
+  }
+
+  function archiveProject(id) {
+    const proj = state.projects.find((x) => x.id === id)
+    if (!proj) return
+    proj.completed = true
+    proj.completedAt = now()
+    scheduleSave()
+  }
+
+  function addSubTask({ projectId, name, status = 'todo', dueAt = null, onHome = false, tagIds = [] } = {}) {
+    const sub = {
+      id: uid(),
+      projectId,
+      name,
+      status,
+      dueAt,
+      onHome: !!onHome,
+      tagIds: tagIds || [],
+      order: state.projectSubTasks.filter((s) => s.projectId === projectId).length,
+      createdAt: now(),
+    }
+    state.projectSubTasks.push(sub)
+    scheduleSave()
+    return sub
+  }
+
+  function updateSubTask(id, p) {
+    const sub = state.projectSubTasks.find((x) => x.id === id)
+    if (!sub) return null
+    patch(sub, p, SUBTASK_PATCH_KEYS)
+    scheduleSave()
+    return sub
+  }
+
+  function deleteSubTask(id) {
+    state.projectSubTasks = state.projectSubTasks.filter((s) => s.id !== id)
+    scheduleSave()
+  }
+
+  function cycleSubTaskStatus(id) {
+    const sub = state.projectSubTasks.find((x) => x.id === id)
+    if (!sub) return
+    const seq = { todo: 'doing', doing: 'done', done: 'todo' }
+    sub.status = seq[sub.status] || 'todo'
+    if (sub.status === 'done') sub.completedAt = now()
+    else sub.completedAt = null
+    scheduleSave()
+  }
+
+  function setSubTaskOnHome(id, onHome) {
+    const sub = state.projectSubTasks.find((x) => x.id === id)
+    if (!sub) return
+    sub.onHome = !!onHome
+    scheduleSave()
+  }
+
+  // ---------- 打卡 ----------
+  function addCheckin({ name, unit = '次', dailyTargetCount = 1, fixedDurationMin = null, startDate = null, endDate = null } = {}) {
+    const c = {
+      id: uid(),
+      name,
+      unit,
+      dailyTargetCount,
+      fixedDurationMin: fixedDurationMin == null ? null : Number(fixedDurationMin),
+      startDate: startDate == null ? null : new Date(new Date(startDate).getFullYear(), new Date(startDate).getMonth(), new Date(startDate).getDate()).getTime(),
+      endDate: endDate == null ? null : new Date(new Date(endDate).getFullYear(), new Date(endDate).getMonth(), new Date(endDate).getDate()).getTime(),
+      createdAt: now(),
+    }
+    state.checkins.push(c)
+    scheduleSave()
+    return c
+  }
+
+  function updateCheckin(id, p) {
+    const c = state.checkins.find((x) => x.id === id)
+    if (!c) return null
+    patch(c, p, CHECKIN_PATCH_KEYS)
+    if ('fixedDurationMin' in p) c.fixedDurationMin = p.fixedDurationMin == null ? null : Number(p.fixedDurationMin)
+    scheduleSave()
+    return c
+  }
+
+  function deleteCheckin(id) {
+    state.checkins = state.checkins.filter((c) => c.id !== id)
+    state.checkinRecords = state.checkinRecords.filter((r) => r.checkinId !== id)
+    scheduleSave()
+  }
+
+  function addCheckinRecord(checkinId, { count = 1, durationMin = 0, at = null } = {}) {
+    const r = {
+      id: uid(),
+      checkinId,
+      count: Number(count) || 1,
+      durationMin: Number(durationMin) || 0,
+      at: at == null ? now() : at,
+    }
+    state.checkinRecords.push(r)
+    scheduleSave()
+    return r
+  }
+
+  function deleteCheckinRecord(id) {
+    state.checkinRecords = state.checkinRecords.filter((r) => r.id !== id)
+    scheduleSave()
+  }
+
+  // ---------- 标签 ----------
+  function addTag({ name, color }) {
+    const tag = { id: uid(), name, color: color || '#64748B' }
+    state.tags.push(tag)
+    scheduleSave()
+    return tag
+  }
+
+  function updateTag(id, p) {
+    const tag = state.tags.find((x) => x.id === id)
+    if (!tag) return null
+    patch(tag, p, TAG_PATCH_KEYS)
+    scheduleSave()
+    return tag
+  }
+
+  function deleteTag(id) {
+    state.tags = state.tags.filter((t) => t.id !== id)
+    const drop = (arr) => {
+      for (const item of arr) {
+        if (Array.isArray(item.tagIds)) item.tagIds = item.tagIds.filter((x) => x !== id)
+      }
+    }
+    drop(state.todos)
+    drop(state.projects)
+    drop(state.projectSubTasks)
+    scheduleSave()
+  }
+
+  // ---------- 专注 ----------
+  function openFocus({ mode = null, targetType = 'none', targetId = null } = {}) {
+    focusState.visible = true
+    if (focusState.phase === 'idle' || focusState.phase === 'break') {
+      if (mode) focusState.mode = mode
+      focusState.targetType = targetType || 'none'
+      focusState.targetId = targetId || null
+    }
+  }
+
+  function setFocusTarget(targetType, targetId) {
+    if (focusState.phase !== 'idle' && focusState.phase !== 'break') return
+    focusState.targetType = targetType || 'none'
+    focusState.targetId = targetId || null
+  }
+
+  function setFocusMode(mode) {
+    if (focusState.phase !== 'idle' && focusState.phase !== 'break') return
+    if (mode === 'pomodoro' || mode === 'free') focusState.mode = mode
+  }
+
+  function closeFocus() {
+    focusState.visible = false
+  }
+
+  function focusPlanMs() {
+    return state.settings.pomodoroFocusMin * 60000
+  }
+
+  function focusBreakMs() {
+    return state.settings.pomodoroBreakMin * 60000
+  }
+
+  function focusElapsedMs(nowTs) {
+    let e = focusState.accumMs
+    if (focusState.phase === 'run') e += nowTs - focusState.runStartTs
+    return e
+  }
+
+  function startFocusRun({ mode = null, targetType = null, targetId = null } = {}) {
+    if (focusState.phase === 'run' || focusState.phase === 'pause') return
+    if (mode) focusState.mode = mode
+    if (targetType) focusState.targetType = targetType
+    if (targetId !== undefined && targetId !== null) focusState.targetId = targetId
+    focusState.runStartTs = now()
+    focusState.accumMs = 0
+    focusState.phase = 'run'
+  }
+
+  function pauseFocusRun() {
+    if (focusState.phase !== 'run') return
+    focusState.accumMs += now() - focusState.runStartTs
+    focusState.phase = 'pause'
+  }
+
+  function resumeFocusRun() {
+    if (focusState.phase !== 'pause') return
+    focusState.runStartTs = now()
+    focusState.phase = 'run'
+  }
+
+  function addSession({ mode, targetType = 'none', targetId = null, startAt, endAt, durationMin = 0, plannedMinutes = null, status = 'completed' } = {}) {
+    const s = {
+      id: uid(),
+      mode,
+      targetType: targetType || 'none',
+      targetId: targetId || null,
+      startAt,
+      endAt,
+      durationMin,
+      plannedMinutes,
+      status,
+    }
+    state.sessions.push(s)
+    scheduleSave()
+    return s
+  }
+
+  function endFocusRun({ auto = false } = {}, at = null) {
+    const t = at == null ? now() : at
+    const mode = focusState.mode
+    const targetType = focusState.targetType
+    const targetId = focusState.targetId
+    const netMs = focusElapsedMs(t)
+    if (netMs >= 60000) {
+      const startAt = focusState.runStartTs || t
+      const durationMin = auto ? state.settings.pomodoroFocusMin : Math.max(1, Math.round(netMs / 60000))
+      addSession({
+        mode,
+        targetType,
+        targetId,
+        startAt,
+        endAt: t,
+        durationMin,
+        plannedMinutes: mode === 'pomodoro' ? state.settings.pomodoroFocusMin : null,
+      })
+    }
+    focusState.accumMs = 0
+    focusState.runStartTs = 0
+    if (auto) {
+      focusState.phase = 'break'
+      focusState.breakStartTs = t
+    } else {
+      focusState.phase = 'idle'
+    }
+  }
+
+  function focusTick(at = null) {
+    const t = at == null ? now() : at
+    if (focusState.phase === 'run' && focusState.mode === 'pomodoro' && focusElapsedMs(t) >= focusPlanMs()) {
+      endFocusRun({ auto: true }, t)
+    }
+    if (focusState.phase === 'break' && t - focusState.breakStartTs >= focusBreakMs()) {
+      focusState.phase = 'idle'
+    }
+  }
+
+  function breakRemainMs(at = null) {
+    const t = at == null ? now() : at
+    if (focusState.phase !== 'break') return 0
+    return Math.max(0, focusBreakMs() - (t - focusState.breakStartTs))
+  }
+
+  function skipBreak() {
+    if (focusState.phase === 'break') focusState.phase = 'idle'
+  }
+
+  // ---------- 复盘 ----------
+  function addReview({ type = 'day', periodDate = null, fields = {} } = {}) {
+    const r = {
+      id: uid(),
+      type,
+      periodDate: periodDate == null ? now() : periodDate,
+      fields: {
+        plan: fields.plan || '',
+        events: fields.events || '',
+        problems: fields.problems || '',
+        improvement: fields.improvement || '',
+        summary: fields.summary || '',
+      },
+      createdAt: now(),
+      updatedAt: now(),
+    }
+    state.reviews.push(r)
+    scheduleSave()
+    return r
+  }
+
+  function updateReview(id, p) {
+    const r = state.reviews.find((x) => x.id === id)
+    if (!r) return null
+    const { fields: f, ...rest } = p
+    patch(r, rest, REVIEW_PATCH_KEYS)
+    if (f && typeof f === 'object') r.fields = { ...r.fields, ...f }
+    r.updatedAt = now()
+    scheduleSave()
+    return r
+  }
+
+  function deleteReview(id) {
+    state.reviews = state.reviews.filter((r) => r.id !== id)
+    scheduleSave()
+  }
+
+  // ---------- 设置 ----------
+  function setSetting(key, value) {
+    if (!SETTINGS_KEYS.includes(key)) return
+    state.settings[key] = value
+    if (key === 'theme') applyTheme(value)
+    scheduleSave()
+  }
+
+  // ---------- 持久化 / 迁移 ----------
+  async function init() {
+    const data = await dbImpl.load()
+    if (data) {
+      Object.assign(state, normalizeData(data))
+    } else {
+      await persistNow()
+    }
+    applyTheme(state.settings.theme)
+    state.ready = true
+  }
+
+  async function reload() {
+    const data = await dbImpl.load()
+    if (data) Object.assign(state, normalizeData(data))
+    applyTheme(state.settings.theme)
+  }
+
+  function exportData() {
+    return JSON.parse(JSON.stringify({ ...state, version: 1 }))
+  }
+
+  function assertValidData(d) {
+    if (!d || typeof d !== 'object') throw new Error('文件内容不是有效的数据对象')
+    const arrs = ['tags', 'todos', 'projects', 'projectSubTasks', 'checkins', 'checkinRecords', 'sessions', 'reviews']
+    for (const k of arrs) {
+      if (!Array.isArray(d[k])) throw new Error('备份文件结构不完整（缺少 ' + k + '）')
+    }
+  }
+
+  async function importData(raw) {
+    assertValidData(raw)
+    const d = normalizeData(raw)
+    await dbImpl.backupCurrent()
+    Object.assign(state, d)
+    applyTheme(state.settings.theme)
+    await persistNow()
+  }
+
+  async function clearAll() {
+    await dbImpl.backupCurrent()
+    Object.assign(state, defaultState())
+    applyTheme(state.settings.theme)
+    await persistNow()
+  }
+
+  function _replace(data) {
+    Object.assign(state, normalizeData(data))
+  }
+
+  return {
+    state,
+    focusState,
+    uid,
+    persistNow,
+    scheduleSave,
+    addTodo,
+    updateTodo,
+    deleteTodo,
+    toggleTodo,
+    addProject,
+    updateProject,
+    deleteProject,
+    archiveProject,
+    addSubTask,
+    updateSubTask,
+    deleteSubTask,
+    cycleSubTaskStatus,
+    setSubTaskOnHome,
+    addCheckin,
+    updateCheckin,
+    deleteCheckin,
+    addCheckinRecord,
+    deleteCheckinRecord,
+    addTag,
+    updateTag,
+    deleteTag,
+    openFocus,
+    closeFocus,
+    setFocusTarget,
+    setFocusMode,
+    startFocusRun,
+    pauseFocusRun,
+    resumeFocusRun,
+    endFocusRun,
+    focusTick,
+    skipBreak,
+    breakRemainMs,
+    focusElapsedMs,
+    addSession,
+    addReview,
+    updateReview,
+    deleteReview,
+    setSetting,
+    init,
+    reload,
+    exportData,
+    importData,
+    clearAll,
+    _replace,
+  }
+}
+
+export const store = createStore()

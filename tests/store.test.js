@@ -1,0 +1,346 @@
+import { describe, it, expect, beforeEach } from 'vitest'
+import { makeStore, MIN, HOUR } from './helpers.js'
+import { defaultState, normalizeData } from '../src/store.js'
+
+describe('待办 actions', () => {
+  let store
+  beforeEach(() => {
+    ;({ store } = makeStore())
+  })
+
+  it('addTodo 生成完整结构与默认值', () => {
+    const t = store.addTodo({ title: '写代码' })
+    expect(t.id).toBeTruthy()
+    expect(t.timeType).toBe('none')
+    expect(t.completed).toBe(false)
+    expect(t.completedAt).toBeNull()
+    expect(t.parentId).toBeNull()
+    expect(store.state.todos).toHaveLength(1)
+  })
+
+  it('updateTodo 修改字段并归一化时间类型', () => {
+    const t = store.addTodo({ title: 'a', timeType: 'range', startAt: 1, endAt: 2 })
+    store.updateTodo(t.id, { title: 'b', timeType: 'none' })
+    const after = store.state.todos[0]
+    expect(after.title).toBe('b')
+    expect(after.startAt).toBeNull()
+    expect(after.endAt).toBeNull()
+  })
+
+  it('toggleTodo 记录/清除 completedAt', () => {
+    const t = store.addTodo({ title: 'a' })
+    store.toggleTodo(t.id)
+    expect(store.state.todos[0].completed).toBe(true)
+    expect(store.state.todos[0].completedAt).toBe(1000000000000)
+    store.toggleTodo(t.id, false)
+    expect(store.state.todos[0].completed).toBe(false)
+    expect(store.state.todos[0].completedAt).toBeNull()
+  })
+
+  it('deleteTodo 级联删除整棵子树', () => {
+    const root = store.addTodo({ title: '根' })
+    const c1 = store.addTodo({ title: '子1', parentId: root.id })
+    const c2 = store.addTodo({ title: '子2', parentId: root.id })
+    const gc = store.addTodo({ title: '孙', parentId: c1.id })
+    const other = store.addTodo({ title: '其它' })
+    store.deleteTodo(root.id)
+    const ids = store.state.todos.map((t) => t.id)
+    expect(ids).not.toContain(root.id)
+    expect(ids).not.toContain(c1.id)
+    expect(ids).not.toContain(c2.id)
+    expect(ids).not.toContain(gc.id)
+    expect(ids).toContain(other.id)
+  })
+})
+
+describe('项目 actions', () => {
+  let store
+  beforeEach(() => {
+    ;({ store } = makeStore())
+  })
+
+  it('addProject 默认学习类型与 addSubTask 归属', () => {
+    const p = store.addProject({ name: '毕业论文' })
+    expect(p.type).toBe('学习')
+    const s1 = store.addSubTask({ projectId: p.id, name: '开题' })
+    const s2 = store.addSubTask({ projectId: p.id, name: '写作', dueAt: 123 })
+    expect(store.state.projectSubTasks).toHaveLength(2)
+    expect(s1.order).toBe(0)
+    expect(s2.order).toBe(1)
+  })
+
+  it('cycleSubTaskStatus 按 未开始→进行中→已完成→未开始 循环', () => {
+    const p = store.addProject({ name: 'p' })
+    const s = store.addSubTask({ projectId: p.id, name: 'x' })
+    store.cycleSubTaskStatus(s.id)
+    expect(store.state.projectSubTasks[0].status).toBe('doing')
+    store.cycleSubTaskStatus(s.id)
+    expect(store.state.projectSubTasks[0].status).toBe('done')
+    expect(store.state.projectSubTasks[0].completedAt).toBe(1000000000000)
+    store.cycleSubTaskStatus(s.id)
+    expect(store.state.projectSubTasks[0].status).toBe('todo')
+    expect(store.state.projectSubTasks[0].completedAt).toBeNull()
+  })
+
+  it('setSubTaskOnHome 开关', () => {
+    const p = store.addProject({ name: 'p' })
+    const s = store.addSubTask({ projectId: p.id, name: 'x' })
+    store.setSubTaskOnHome(s.id, true)
+    expect(store.state.projectSubTasks[0].onHome).toBe(true)
+    store.setSubTaskOnHome(s.id, false)
+    expect(store.state.projectSubTasks[0].onHome).toBe(false)
+  })
+
+  it('archiveProject 标记完成', () => {
+    const p = store.addProject({ name: 'p' })
+    store.archiveProject(p.id)
+    expect(store.state.projects[0].completed).toBe(true)
+    expect(store.state.projects[0].completedAt).toBe(1000000000000)
+  })
+
+  it('deleteProject 级联删除子任务', () => {
+    const p = store.addProject({ name: 'p' })
+    store.addSubTask({ projectId: p.id, name: 'a' })
+    store.addSubTask({ projectId: p.id, name: 'b' })
+    store.deleteProject(p.id)
+    expect(store.state.projects).toHaveLength(0)
+    expect(store.state.projectSubTasks).toHaveLength(0)
+  })
+})
+
+describe('打卡 actions', () => {
+  let store
+  beforeEach(() => {
+    ;({ store } = makeStore())
+  })
+
+  it('addCheckin 归一化日期与 fixedDurationMin', () => {
+    const c = store.addCheckin({ name: '喝水', dailyTargetCount: 8, fixedDurationMin: '30', startDate: '2026-09-01' })
+    expect(c.fixedDurationMin).toBe(30)
+    expect(c.startDate).toBe(new Date(2026, 8, 1).getTime())
+    expect(c.endDate).toBeNull()
+  })
+
+  it('addCheckinRecord / deleteCheckinRecord', () => {
+    const c = store.addCheckin({ name: 'x' })
+    const r = store.addCheckinRecord(c.id, { durationMin: 20 })
+    expect(store.state.checkinRecords).toHaveLength(1)
+    expect(r.durationMin).toBe(20)
+    store.deleteCheckinRecord(r.id)
+    expect(store.state.checkinRecords).toHaveLength(0)
+  })
+
+  it('deleteCheckin 级联删除记录', () => {
+    const c = store.addCheckin({ name: 'x' })
+    store.addCheckinRecord(c.id, {})
+    store.deleteCheckin(c.id)
+    expect(store.state.checkins).toHaveLength(0)
+    expect(store.state.checkinRecords).toHaveLength(0)
+  })
+})
+
+describe('标签 actions', () => {
+  let store
+  beforeEach(() => {
+    ;({ store } = makeStore())
+  })
+
+  it('addTag / updateTag', () => {
+    const tg = store.addTag({ name: '重要', color: '#E11D48' })
+    expect(store.state.tags).toHaveLength(1)
+    store.updateTag(tg.id, { name: '紧急' })
+    expect(store.state.tags[0].name).toBe('紧急')
+  })
+
+  it('deleteTag 解绑全部关联实体', () => {
+    const tg = store.addTag({ name: 't' })
+    const todo = store.addTodo({ title: 'x', tagIds: [tg.id] })
+    const p = store.addProject({ name: 'p', tagIds: [tg.id] })
+    const s = store.addSubTask({ projectId: p.id, name: 's', tagIds: [tg.id] })
+    store.deleteTag(tg.id)
+    expect(store.state.tags).toHaveLength(0)
+    expect(store.state.todos.find((x) => x.id === todo.id).tagIds).toEqual([])
+    expect(store.state.projects.find((x) => x.id === p.id).tagIds).toEqual([])
+    expect(store.state.projectSubTasks.find((x) => x.id === s.id).tagIds).toEqual([])
+  })
+})
+
+describe('复盘 actions', () => {
+  let store
+  beforeEach(() => {
+    ;({ store } = makeStore())
+  })
+
+  it('addReview 五字段默认空，updateReview 合并 fields', () => {
+    const r = store.addReview({ type: 'day', periodDate: 100 })
+    expect(r.fields.plan).toBe('')
+    expect(r.fields.summary).toBe('')
+    store.updateReview(r.id, { fields: { plan: '计划A', problems: '问题' } })
+    const after = store.state.reviews[0]
+    expect(after.fields.plan).toBe('计划A')
+    expect(after.fields.problems).toBe('问题')
+    expect(after.fields.summary).toBe('')
+  })
+
+  it('deleteReview', () => {
+    const r = store.addReview({})
+    store.deleteReview(r.id)
+    expect(store.state.reviews).toHaveLength(0)
+  })
+})
+
+describe('设置与持久化', () => {
+  it('setSetting 白名单与主题联动', () => {
+    const { store } = makeStore()
+    store.setSetting('theme', 'teal')
+    expect(store.state.settings.theme).toBe('teal')
+    expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#5CDBD3')
+    store.setSetting('badKey', 1)
+    expect(store.state.settings.badKey).toBeUndefined()
+  })
+
+  it('persistNow 写入存储介质', async () => {
+    const { store, dbImpl } = makeStore()
+    store.addTodo({ title: 'x' })
+    await store.persistNow()
+    const saved = await dbImpl.load()
+    expect(saved.todos).toHaveLength(1)
+  })
+
+  it('init 载入已有数据', async () => {
+    const { store, dbImpl } = makeStore()
+    await dbImpl.save({ ...defaultState(), todos: [{ id: 't1', title: '已存' }] })
+    await store.init()
+    expect(store.state.todos[0].title).toBe('已存')
+  })
+
+  it('init 无数据时写入默认', async () => {
+    const { store, dbImpl } = makeStore()
+    await store.init()
+    const saved = await dbImpl.load()
+    expect(saved.todos).toEqual([])
+  })
+
+  it('exportData 返回可 JSON 化的普通对象', () => {
+    const { store } = makeStore()
+    store.addTodo({ title: 'a' })
+    store.addTag({ name: 't' })
+    const data = store.exportData()
+    expect(Array.isArray(data.todos)).toBe(true)
+    expect(data.todos[0].title).toBe('a')
+    const round = JSON.parse(JSON.stringify(data))
+    expect(round.todos).toHaveLength(1)
+  })
+
+  it('importData 校验、先备份再覆盖', async () => {
+    const { store, dbImpl } = makeStore()
+    store.addTodo({ title: '旧数据' })
+    await store.persistNow()
+    const raw = normalizeData({ version: 1, todos: [{ id: 'new1', title: '新数据' }] })
+    await store.importData(raw)
+    expect(store.state.todos[0].title).toBe('新数据')
+    const backup = (await dbImpl.restoreBackup())
+    expect(backup.todos[0].title).toBe('旧数据')
+  })
+
+  it('importData 拒绝结构不完整数据', async () => {
+    const { store } = makeStore()
+    await expect(store.importData({ todos: 'xx' })).rejects.toThrow()
+  })
+
+  it('clearAll 备份后恢复默认', async () => {
+    const { store, dbImpl } = makeStore()
+    store.addTodo({ title: 'a' })
+    await store.persistNow()
+    await store.clearAll()
+    expect(store.state.todos).toHaveLength(0)
+    expect(store.state.settings.theme).toBe('mint')
+    const backup = await dbImpl.restoreBackup()
+    expect(backup.todos).toHaveLength(1)
+  })
+
+  it('normalizeData 容错缺失字段', () => {
+    const d = normalizeData(null)
+    expect(d.todos).toEqual([])
+    const d2 = normalizeData({ version: 2, todos: [1], settings: { theme: 'aqua' } })
+    expect(d2.version).toBe(2)
+    expect(d2.settings.theme).toBe('aqua')
+    expect(d2.settings.pomodoroFocusMin).toBe(25)
+  })
+})
+
+describe('专注状态机', () => {
+  it('自由模式：开始→暂停→继续→结束，净时长正确', () => {
+    const { store, clock } = makeStore()
+    store.startFocusRun({ mode: 'free', targetType: 'todo', targetId: 't1' })
+    expect(store.focusState.phase).toBe('run')
+    clock.v += 10 * MIN
+    store.pauseFocusRun()
+    expect(store.focusState.phase).toBe('pause')
+    clock.v += 3 * MIN
+    store.resumeFocusRun()
+    clock.v += 10 * MIN
+    store.endFocusRun({})
+    expect(store.focusState.phase).toBe('idle')
+    expect(store.state.sessions).toHaveLength(1)
+    const s = store.state.sessions[0]
+    expect(s.durationMin).toBe(20)
+    expect(s.mode).toBe('free')
+    expect(s.targetType).toBe('todo')
+    expect(s.targetId).toBe('t1')
+  })
+
+  it('番茄模式：到点自动完成进入休息，休息结束回 idle', () => {
+    const { store, clock } = makeStore()
+    store.startFocusRun({ mode: 'pomodoro' })
+    clock.v += 25 * MIN
+    store.focusTick()
+    expect(store.focusState.phase).toBe('break')
+    expect(store.state.sessions).toHaveLength(1)
+    const s = store.state.sessions[0]
+    expect(s.mode).toBe('pomodoro')
+    expect(s.plannedMinutes).toBe(25)
+    expect(s.durationMin).toBe(25)
+    clock.v += 5 * MIN
+    store.focusTick()
+    expect(store.focusState.phase).toBe('idle')
+  })
+
+  it('breakRemainMs 与 skipBreak', () => {
+    const { store, clock } = makeStore()
+    store.startFocusRun({ mode: 'pomodoro' })
+    clock.v += 25 * MIN
+    store.focusTick()
+    expect(store.focusState.phase).toBe('break')
+    clock.v += 2 * MIN
+    expect(store.breakRemainMs()).toBe(3 * MIN)
+    store.skipBreak()
+    expect(store.focusState.phase).toBe('idle')
+  })
+
+  it('openFocus / closeFocus 控制浮层可见性', () => {
+    const { store } = makeStore()
+    store.openFocus({ mode: 'pomodoro', targetType: 'projectSub', targetId: 's1' })
+    expect(store.focusState.visible).toBe(true)
+    expect(store.focusState.targetId).toBe('s1')
+    store.closeFocus()
+    expect(store.focusState.visible).toBe(false)
+  })
+
+  it('净时长不足 1 分钟时手动结束不落库', () => {
+    const { store, clock } = makeStore()
+    store.startFocusRun({ mode: 'free' })
+    clock.v += 30 * 1000
+    store.endFocusRun({})
+    expect(store.state.sessions).toHaveLength(0)
+    expect(store.focusState.phase).toBe('idle')
+  })
+
+  it('自由模式 1 分半净时长取整为 2 分钟', () => {
+    const { store, clock } = makeStore()
+    store.startFocusRun({ mode: 'free' })
+    clock.v += 90 * 1000
+    store.endFocusRun({})
+    expect(store.state.sessions[0].durationMin).toBe(2)
+  })
+})

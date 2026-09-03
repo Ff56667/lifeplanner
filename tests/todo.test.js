@@ -1,0 +1,274 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { createRouter, createMemoryHistory } from 'vue-router'
+import { nextTick } from 'vue'
+import { store, defaultState } from '../src/store.js'
+import { parseDateStr, parseDateTimeStr, startOfDayTs, addDaysTs, DAY_MS, fmtDate } from '../src/utils/date.js'
+import TodoFormModal from '../src/components/todo/TodoFormModal.vue'
+import TaskItem from '../src/components/todo/TaskItem.vue'
+import TaskDrawer from '../src/components/todo/TaskDrawer.vue'
+import TodosView from '../src/views/TodosView.vue'
+import TagPicker from '../src/components/form/TagPicker.vue'
+import ConfirmDialog from '../src/components/ui/ConfirmDialog.vue'
+import { settleConfirm, confirmState } from '../src/ui.js'
+
+function mkTodo(over = {}) {
+  return {
+    id: over.id || 't' + Math.random().toString(36).slice(2, 8),
+    title: over.title || '任务',
+    note: over.note || '',
+    timeType: over.timeType || 'none',
+    startAt: over.startAt ?? null,
+    endAt: over.endAt ?? null,
+    completed: over.completed ?? false,
+    completedAt: over.completedAt ?? null,
+    tagIds: over.tagIds || [],
+    parentId: over.parentId ?? null,
+    order: 0,
+    createdAt: 0,
+  }
+}
+
+beforeEach(() => {
+  store._replace(defaultState())
+})
+
+afterEach(() => {
+  confirmState.visible = false
+  confirmState.resolve = null
+  document.body.innerHTML = ''
+})
+
+describe('TodoFormModal 新建/编辑', () => {
+  it('空标题不能保存并提示', async () => {
+    const w = mount(TodoFormModal)
+    await w.find('.btn-primary').trigger('click')
+    expect(w.text()).toContain('请填写任务标题')
+    expect(store.state.todos).toHaveLength(0)
+  })
+
+  it('新建无时间任务', async () => {
+    const w = mount(TodoFormModal)
+    await w.find('input.input').setValue('买牛奶')
+    await w.find('.btn-primary').trigger('click')
+    expect(store.state.todos).toHaveLength(1)
+    const t = store.state.todos[0]
+    expect(t.title).toBe('买牛奶')
+    expect(t.timeType).toBe('none')
+    expect(t.parentId).toBeNull()
+  })
+
+  it('新建精确到秒的时间点任务', async () => {
+    const w = mount(TodoFormModal)
+    await w.find('input.input').setValue('开会')
+    const segBtns = w.findAll('.seg-item')
+    await segBtns[2].trigger('click') // 时间点 datetime
+    const dateInputs = w.findAll('input[type="date"]')
+    const timeInputs = w.findAll('input[type="time"]')
+    expect(dateInputs.length).toBe(1)
+    expect(timeInputs.length).toBe(1)
+    const d = dateInputs[0]
+    d.element.value = '2026-09-02'
+    await d.trigger('change')
+    const tm = timeInputs[0]
+    tm.element.value = '14:30:25'
+    await tm.trigger('change')
+    await w.find('.btn-primary').trigger('click')
+    const t = store.state.todos[0]
+    expect(t.timeType).toBe('datetime')
+    expect(t.startAt).toBe(parseDateTimeStr('2026-09-02 14:30:25'))
+    expect(t.endAt).toBeNull()
+  })
+
+  it('新建时间段任务，结束必须晚于开始', async () => {
+    const w = mount(TodoFormModal)
+    await w.find('input.input').setValue('写方案')
+    const segBtns = w.findAll('.seg-item')
+    await segBtns[3].trigger('click') // 时间段 range
+    const dates = w.findAll('input[type="date"]')
+    const times = w.findAll('input[type="time"]')
+    expect(dates.length).toBe(2)
+    // 先设结束早于开始 → 校验失败
+    const setVal = async (el, val) => {
+      el.element.value = val
+      await el.trigger('change')
+    }
+    await setVal(dates[0], '2026-09-02')
+    await setVal(times[0], '15:00:00')
+    await setVal(dates[1], '2026-09-02')
+    await setVal(times[1], '10:00:00')
+    await w.find('.btn-primary').trigger('click')
+    expect(w.text()).toContain('结束晚于开始')
+    expect(store.state.todos).toHaveLength(0)
+    // 修正结束时间
+    await setVal(times[1], '16:30:00')
+    await w.find('.btn-primary').trigger('click')
+    const t = store.state.todos[0]
+    expect(t.timeType).toBe('range')
+    expect(t.startAt).toBe(parseDateTimeStr('2026-09-02 15:00:00'))
+    expect(t.endAt).toBe(parseDateTimeStr('2026-09-02 16:30:00'))
+  })
+
+  it('可作为子任务创建（父任务下拉）', async () => {
+    const parent = store.addTodo({ title: '根任务' })
+    const w = mount(TodoFormModal, { props: { defaultParentId: parent.id } })
+    await w.find('input.input').setValue('子任务一')
+    const select = w.find('select')
+    expect(select.element.value).toBe(parent.id)
+    await w.find('.btn-primary').trigger('click')
+    expect(store.state.todos[1].parentId).toBe(parent.id)
+  })
+
+  it('编辑模式回显并保存修改', async () => {
+    const t = store.addTodo({ title: '旧标题', timeType: 'date', startAt: parseDateStr('2026-09-02') })
+    const w = mount(TodoFormModal, { props: { todo: { ...t } } })
+    const titleInput = w.find('input.input')
+    expect(titleInput.element.value).toBe('旧标题')
+    await titleInput.setValue('新标题')
+    await w.find('.btn-primary').trigger('click')
+    expect(store.state.todos[0].title).toBe('新标题')
+    expect(store.state.todos[0].timeType).toBe('date')
+    expect(store.state.todos[0].startAt).toBe(parseDateStr('2026-09-02'))
+  })
+})
+
+describe('TagPicker', () => {
+  it('点击标签发射选择，再点取消', async () => {
+    const tg = store.addTag({ name: '学习', color: '#0EA5E9' })
+    const w = mount(TagPicker, { props: { modelValue: [] } })
+    const chip = w.findAll('.pool-chip').find((c) => c.text().includes('学习'))
+    await chip.trigger('click')
+    expect(w.emitted('update:modelValue')[0]).toEqual([[tg.id]])
+    await w.setProps({ modelValue: [tg.id] })
+    await chip.trigger('click')
+    expect(w.emitted('update:modelValue')[1]).toEqual([[]])
+  })
+
+  it('新建标签写入 store', async () => {
+    const w = mount(TagPicker, { props: { modelValue: [] } })
+    await w.find('.pool-chip.new').trigger('click')
+    await w.find('input.input').setValue('工作')
+    await w.find('.btn-sm.btn-primary').trigger('click')
+    expect(store.state.tags.some((t) => t.name === '工作')).toBe(true)
+  })
+})
+
+describe('TaskItem 树形', () => {
+  it('渲染主任务与展开的子任务，勾选联动 store', async () => {
+    const root = store.addTodo({ title: '主任务' })
+    store.addTodo({ title: '子任务', parentId: root.id })
+    const w = mount(TaskItem, { props: { todo: store.state.todos.find((t) => t.id === root.id) } })
+    expect(w.text()).toContain('主任务')
+    expect(w.text()).toContain('子任务')
+    expect(w.text()).toContain('0/1')
+    await w.findAll('.check')[1].trigger('click')
+    expect(store.state.todos.find((t) => t.title === '子任务').completed).toBe(true)
+  })
+
+  it('子任务全部完成后主任务出现一键完成', async () => {
+    const root = store.addTodo({ title: '主' })
+    store.addTodo({ title: '子1', parentId: root.id })
+    store.addTodo({ title: '子2', parentId: root.id })
+    const w = mount(TaskItem, { props: { todo: store.state.todos.find((t) => t.id === root.id) } })
+    expect(w.find('.onekey').exists()).toBe(false)
+    const checks = w.findAll('.check')
+    await checks[1].trigger('click')
+    await checks[2].trigger('click')
+    await nextTick()
+    expect(w.find('.onekey').exists()).toBe(true)
+    await w.find('.onekey').trigger('click')
+    expect(store.state.todos.find((t) => t.id === root.id).completed).toBe(true)
+  })
+
+  it('逾期任务显示已逾期标识', () => {
+    const overdue = store.addTodo({ title: '过期事', timeType: 'datetime', startAt: Date.now() - 3600000 })
+    const w = mount(TaskItem, { props: { todo: store.state.todos.find((t) => t.id === overdue.id) } })
+    expect(w.text()).toContain('已逾期')
+  })
+})
+
+describe('TaskDrawer 详情', () => {
+  it('展示任务信息、子任务与专注记录', () => {
+    const root = store.addTodo({ title: '详情任务', timeType: 'datetime', startAt: parseDateTimeStr('2026-09-02 09:00:00'), note: '备注内容' })
+    const sub = store.addTodo({ title: '子X', parentId: root.id })
+    store.toggleTodo(sub.id, true)
+    store.addSession({ mode: 'pomodoro', targetType: 'todo', targetId: root.id, startAt: 100, endAt: 200, durationMin: 25, plannedMinutes: 25 })
+    mount(TaskDrawer, { props: { open: true, todoId: root.id } })
+    const panel = document.body.querySelector('.drawer-panel')
+    expect(panel.textContent).toContain('详情任务')
+    expect(panel.textContent).toContain('备注内容')
+    expect(panel.textContent).toContain('子X')
+    expect(panel.textContent).toContain('1/1')
+    expect(panel.textContent).toContain('25 分钟')
+  })
+
+  it('删除任务级联并关闭抽屉', async () => {
+    const root = store.addTodo({ title: '待删' })
+    store.addTodo({ title: '子', parentId: root.id })
+    mount(ConfirmDialog)
+    const w = mount(TaskDrawer, { props: { open: true, todoId: root.id } })
+    await nextTick()
+    const delBtn = document.body.querySelector('.drawer-panel .btn-danger')
+    expect(delBtn).toBeTruthy()
+    delBtn.click()
+    await nextTick()
+    expect(document.body.textContent).toContain('将同时删除 1 个子任务')
+    settleConfirm(true)
+    await new Promise((r) => setTimeout(r, 10))
+    await nextTick()
+    expect(store.state.todos).toHaveLength(0)
+    expect(w.emitted('close')).toBeTruthy()
+  })
+})
+
+describe('TodosView 列表与筛选', () => {
+  const dayStart = () => startOfDayTs(Date.now())
+
+  function mountView() {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div/>' } }, { path: '/focus', component: { template: '<div/>' } }] })
+    router.push('/')
+    return mount(TodosView, { global: { plugins: [router] } })
+  }
+
+  it('展示树形任务与空状态', () => {
+    const w = mountView()
+    expect(w.text()).toContain('还没有任务')
+    w.unmount()
+  })
+
+  it('今天/逾期筛选只显示对应任务', async () => {
+    store.addTodo({ title: '今天任务', timeType: 'date', startAt: dayStart() })
+    store.addTodo({ title: '昨天任务', timeType: 'date', startAt: dayStart() - DAY_MS })
+    const w = mountView()
+    expect(w.findAll('.task-row').length).toBe(2)
+    const segs = w.findAll('.seg-item')
+    await segs[1].trigger('click') // 今天
+    expect(w.text()).toContain('今天任务')
+    expect(w.text()).not.toContain('昨天任务')
+    await segs[2].trigger('click') // 逾期
+    expect(w.text()).not.toContain('今天任务')
+    expect(w.text()).toContain('昨天任务')
+    w.unmount()
+  })
+
+  it('新建按钮打开弹层', async () => {
+    const w = mountView()
+    await w.find('.btn-primary').trigger('click')
+    await nextTick()
+    const panel = document.body.querySelector('.modal-panel')
+    expect(panel).toBeTruthy()
+    expect(panel.textContent).toContain('新建任务')
+    w.unmount()
+  })
+
+  it('点击任务行打开详情抽屉', async () => {
+    store.addTodo({ title: '可点任务', timeType: 'datetime', startAt: dayStart() + 10 * 3600000 })
+    const w = mountView()
+    await w.find('.main').trigger('click')
+    await nextTick()
+    const drawer = document.body.querySelector('.drawer-panel')
+    expect(drawer).toBeTruthy()
+    expect(drawer.textContent).toContain('可点任务')
+    w.unmount()
+  })
+})

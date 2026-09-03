@@ -1,0 +1,148 @@
+<template>
+  <div class="todo-form">
+    <div class="field">
+      <span class="field-label">标题 *</span>
+      <input v-model="form.title" class="input" placeholder="要做什么？" autofocus @keyup.enter="save" />
+    </div>
+
+    <div v-if="!editing" class="field">
+      <span class="field-label">归属</span>
+      <select v-model="form.parentId" class="select">
+        <option :value="null">作为主任务</option>
+        <option v-for="opt in parentOptions" :key="opt.id" :value="opt.id">
+          {{ opt.prefix }}{{ opt.title }}
+        </option>
+      </select>
+    </div>
+
+    <div class="field">
+      <span class="field-label">时间</span>
+      <DateTimeFields v-model="form.time" />
+    </div>
+
+    <div class="field">
+      <span class="field-label">标签</span>
+      <TagPicker v-model="form.tagIds" />
+    </div>
+
+    <div class="field">
+      <span class="field-label">备注</span>
+      <textarea v-model="form.note" class="textarea" rows="2" placeholder="补充说明（可选）" />
+    </div>
+
+    <div v-if="err" class="err-text">{{ err }}</div>
+
+    <div class="form-actions">
+      <button type="button" class="btn btn-ghost" @click="$emit('close')">取消</button>
+      <button type="button" class="btn btn-primary" @click="save">保存</button>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed } from 'vue'
+import { store } from '../../store.js'
+import { todoChildren, todoRoots, subtreeIds } from '../../selectors.js'
+import DateTimeFields from '../form/DateTimeFields.vue'
+import TagPicker from '../form/TagPicker.vue'
+import { showToast } from '../../ui.js'
+
+const props = defineProps({
+  todo: { type: Object, default: null },
+  defaultParentId: { type: String, default: null },
+  presetTime: { type: Object, default: null },
+})
+
+const emit = defineEmits(['close', 'saved'])
+
+const editing = computed(() => !!props.todo)
+
+function initForm() {
+  const base = props.presetTime || { timeType: 'none', startAt: null, endAt: null }
+  return {
+    title: props.todo ? props.todo.title : '',
+    note: props.todo ? props.todo.note : '',
+    parentId: props.todo ? props.todo.parentId : props.defaultParentId,
+    tagIds: props.todo ? [...(props.todo.tagIds || [])] : [],
+    time: {
+      timeType: props.todo ? props.todo.timeType : base.timeType,
+      startAt: props.todo ? props.todo.startAt : base.startAt,
+      endAt: props.todo ? props.todo.endAt : base.endAt,
+    },
+  }
+}
+
+const form = ref(initForm())
+const err = ref('')
+
+const parentOptions = computed(() => {
+  const exclude = new Set()
+  if (props.todo) for (const id of subtreeIds(store.state.todos, props.todo.id)) exclude.add(id)
+  const out = []
+  const walk = (id, depth) => {
+    const t = store.state.todos.find((x) => x.id === id)
+    if (t) {
+      out.push({ id: t.id, title: t.title, prefix: '　'.repeat(depth) + (depth ? '└ ' : '') })
+      for (const c of todoChildren(store.state.todos, t.id)) walk(c.id, depth + 1)
+    }
+  }
+  for (const r of todoRoots(store.state.todos)) {
+    if (!exclude.has(r.id)) walk(r.id, 0)
+  }
+  return out
+})
+
+function save() {
+  const title = form.value.title.trim()
+  if (!title) {
+    err.value = '请填写任务标题'
+    return
+  }
+  const time = form.value.time
+  if (time.timeType === 'range' && (!time.startAt || !time.endAt || time.endAt <= time.startAt)) {
+    err.value = '时间段需要有效的开始与结束时间（结束晚于开始）'
+    return
+  }
+  if ((time.timeType === 'date' || time.timeType === 'datetime') && !time.startAt) {
+    err.value = '请选择日期时间'
+    return
+  }
+  const payload = {
+    title,
+    note: form.value.note,
+    timeType: time.timeType,
+    startAt: time.startAt,
+    endAt: time.endAt,
+    tagIds: form.value.tagIds,
+  }
+  if (editing.value) {
+    store.updateTodo(props.todo.id, payload)
+    showToast('已保存')
+  } else {
+    store.addTodo({ ...payload, parentId: form.value.parentId })
+    showToast('已添加')
+  }
+  emit('saved')
+  emit('close')
+}
+</script>
+
+<style scoped>
+.todo-form {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.err-text {
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 2px;
+}
+</style>

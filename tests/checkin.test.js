@@ -1,0 +1,200 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { createRouter, createMemoryHistory } from 'vue-router'
+import { nextTick } from 'vue'
+import { store, defaultState } from '../src/store.js'
+import { startOfDayTs, DAY_MS, addDaysTs } from '../src/utils/date.js'
+import CheckinFormModal from '../src/components/checkin/CheckinFormModal.vue'
+import CheckinRecordModal from '../src/components/checkin/CheckinRecordModal.vue'
+import CheckinsView from '../src/views/CheckinsView.vue'
+import CheckinDetailView from '../src/views/CheckinDetailView.vue'
+import LineChart from '../src/components/checkin/charts/LineChart.vue'
+import Heatmap from '../src/components/checkin/charts/Heatmap.vue'
+import GanttChart from '../src/components/checkin/charts/GanttChart.vue'
+import { confirmState } from '../src/ui.js'
+
+beforeEach(() => {
+  store._replace(defaultState())
+})
+
+afterEach(() => {
+  confirmState.visible = false
+  confirmState.resolve = null
+  document.body.innerHTML = ''
+})
+
+describe('CheckinFormModal', () => {
+  it('新建次数型打卡项目（永久）', async () => {
+    const w = mount(CheckinFormModal)
+    await w.find('input.input').setValue('喝水')
+    const inputs = w.findAll('input.input')
+    await inputs[2].setValue('8') // dailyTargetCount（unit、name、dailyTargetCount 三个 .input）
+    await w.find('.btn-primary').trigger('click')
+    expect(store.state.checkins).toHaveLength(1)
+    const c = store.state.checkins[0]
+    expect(c.name).toBe('喝水')
+    expect(c.dailyTargetCount).toBe(8)
+    expect(c.fixedDurationMin).toBeNull()
+    expect(c.startDate).toBeNull()
+    expect(c.endDate).toBeNull()
+  })
+
+  it('新建时长型（开启固定时长 + 结束日期）', async () => {
+    const w = mount(CheckinFormModal)
+    await w.find('input.input').setValue('阅读')
+    // 打开固定时长开关
+    await w.find('.switch').trigger('click')
+    const inputs = w.findAll('input.input')
+    await inputs[3].setValue('30') // 时长 input（name/unit/count/时长）
+    const dates = w.findAll('input[type="date"]')
+    dates[1].element.value = '2026-12-31'
+    await dates[1].trigger('change')
+    await w.find('.btn-primary').trigger('click')
+    const c = store.state.checkins[0]
+    expect(c.fixedDurationMin).toBe(30)
+    expect(c.endDate).toBe(new Date(2026, 11, 31).getTime())
+  })
+
+  it('空名称与目标次数校验', async () => {
+    const w = mount(CheckinFormModal)
+    await w.find('.btn-primary').trigger('click')
+    expect(w.text()).toContain('请填写打卡名称')
+    await w.find('input.input').setValue('x')
+    const inputs = w.findAll('input.input')
+    await inputs[2].setValue('0')
+    await w.find('.btn-primary').trigger('click')
+    expect(w.text()).toContain('每日目标次数至少为 1')
+  })
+})
+
+describe('CheckinRecordModal', () => {
+  it('时长型记录时长', async () => {
+    const c = store.addCheckin({ name: '阅读', fixedDurationMin: 30 })
+    const w = mount(CheckinRecordModal, { props: { open: true, checkinId: c.id } })
+    await nextTick()
+    const input = document.body.querySelector('.modal-panel input[type="number"]')
+    input.value = '45'
+    input.dispatchEvent(new Event('input'))
+    await nextTick()
+    const btns = [...document.body.querySelectorAll('.modal-panel button')]
+    const submit = btns.find((b) => b.textContent.includes('记一次打卡'))
+    submit.click()
+    await nextTick()
+    expect(store.state.checkinRecords).toHaveLength(1)
+    expect(store.state.checkinRecords[0].durationMin).toBe(45)
+    w.unmount()
+  })
+
+  it('次数型记录次数', async () => {
+    const c = store.addCheckin({ name: '喝水', dailyTargetCount: 8 })
+    const w = mount(CheckinRecordModal, { props: { open: true, checkinId: c.id } })
+    await nextTick()
+    const input = document.body.querySelector('.modal-panel input[type="number"]')
+    input.value = '2'
+    input.dispatchEvent(new Event('input'))
+    await nextTick()
+    const btns = [...document.body.querySelectorAll('.modal-panel button')]
+    btns.find((b) => b.textContent.includes('记一次打卡')).click()
+    await nextTick()
+    expect(store.state.checkinRecords[0].count).toBe(2)
+    w.unmount()
+  })
+})
+
+describe('CheckinsView', () => {
+  function mountView() {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div/>' } }, { path: '/checkins/:id', component: { template: '<div/>' } }] })
+    router.push('/')
+    return mount(CheckinsView, { global: { plugins: [router] } })
+  }
+
+  it('次数型直接打卡并更新进度', async () => {
+    store.addCheckin({ name: '喝水', unit: '杯', dailyTargetCount: 3 })
+    const w = mountView()
+    await nextTick()
+    expect(w.text()).toContain('0/3 杯')
+    await w.find('.checkin-btn').trigger('click')
+    await nextTick()
+    expect(store.state.checkinRecords).toHaveLength(1)
+    expect(w.text()).toContain('1/3 杯')
+    w.unmount()
+  })
+
+  it('达标后显示达标徽章', async () => {
+    const c = store.addCheckin({ name: '喝水', unit: '杯', dailyTargetCount: 2 })
+    const today = startOfDayTs(Date.now())
+    store.addCheckinRecord(c.id, { count: 1, at: today + 3600000 })
+    store.addCheckinRecord(c.id, { count: 1, at: today + 7200000 })
+    const w = mountView()
+    await nextTick()
+    expect(w.text()).toContain('达标')
+    w.unmount()
+  })
+
+  it('时长型打开记录弹层', async () => {
+    store.addCheckin({ name: '阅读', dailyTargetCount: 1, fixedDurationMin: 30 })
+    const w = mountView()
+    await w.find('.checkin-btn').trigger('click')
+    await nextTick()
+    expect(document.body.querySelector('.modal-panel')).toBeTruthy()
+    w.unmount()
+  })
+
+  it('已结束项目禁用打卡按钮', async () => {
+    store.addCheckin({ name: '旧习惯', dailyTargetCount: 1, endDate: startOfDayTs(Date.now()) - DAY_MS })
+    const w = mountView()
+    await nextTick()
+    expect(w.find('.checkin-btn').attributes('disabled')).toBeDefined()
+    expect(w.text()).toContain('已结束')
+    w.unmount()
+  })
+})
+
+describe('CheckinDetailView 与图表', () => {
+  async function mountDetail(id) {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/checkins/:id', component: { template: '<div/>' } }, { path: '/checkins', component: { template: '<div/>' } }] })
+    await router.push(`/checkins/${id}`)
+    await router.isReady()
+    return mount(CheckinDetailView, { global: { plugins: [router] } })
+  }
+
+  it('统计与记录与数据一致', async () => {
+    const c = store.addCheckin({ name: '跑步', unit: '公里', dailyTargetCount: 1, fixedDurationMin: 30 })
+    const today = startOfDayTs(Date.now())
+    // 昨天也达标
+    store.addCheckinRecord(c.id, { durationMin: 30, at: today - DAY_MS + 3600000 })
+    store.addCheckinRecord(c.id, { durationMin: 30, at: today + 3600000 })
+    const w = await mountDetail(c.id)
+    expect(w.text()).toContain('跑步')
+    expect(w.text()).toContain('达标天数')
+    expect(w.text()).toContain('当前连续')
+    expect(w.text()).toContain('2') // 连续两天
+    expect(w.text()).toContain('60') // 累计 60 分钟
+    w.unmount()
+  })
+
+  it('三种图表可切换且渲染数据', async () => {
+    const c = store.addCheckin({ name: '阅读', dailyTargetCount: 1, fixedDurationMin: 30 })
+    const today = startOfDayTs(Date.now())
+    store.addCheckinRecord(c.id, { durationMin: 35, at: today + 3 * 3600000 })
+    const w = await mountDetail(c.id)
+    await nextTick()
+    // 默认折线图
+    expect(w.findComponent(LineChart).exists()).toBe(true)
+    const lineSvg = w.findComponent(LineChart).find('svg')
+    expect(lineSvg.findAll('rect.bar').length).toBe(30)
+    // 切热力
+    const segs = w.findAll('.seg-item')
+    await segs[1].trigger('click')
+    await nextTick()
+    expect(w.findComponent(Heatmap).exists()).toBe(true)
+    expect(w.findComponent(Heatmap).findAll('rect').length).toBe(52 * 7)
+    // 切甘特
+    await segs[2].trigger('click')
+    await nextTick()
+    const gantt = w.findComponent(GanttChart)
+    expect(gantt.exists()).toBe(true)
+    expect(gantt.findAll('.gantt-bar, .gantt-dot').length).toBeGreaterThanOrEqual(1)
+    w.unmount()
+  })
+})

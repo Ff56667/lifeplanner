@@ -1,0 +1,129 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { createRouter, createMemoryHistory } from 'vue-router'
+import { nextTick } from 'vue'
+import { store, defaultState } from '../src/store.js'
+import { startOfDayTs, DAY_MS } from '../src/utils/date.js'
+import HomeView from '../src/views/HomeView.vue'
+import { confirmState } from '../src/ui.js'
+
+beforeEach(() => {
+  store._replace(defaultState())
+  const f = store.focusState
+  f.visible = false
+  f.phase = 'idle'
+})
+
+afterEach(() => {
+  confirmState.visible = false
+  confirmState.resolve = null
+  document.body.innerHTML = ''
+})
+
+function mountHome() {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', component: { template: '<div/>' } },
+      { path: '/todos', component: { template: '<div/>' } },
+      { path: '/projects/:id', component: { template: '<div/>' } },
+      { path: '/focus', component: { template: '<div/>' } },
+      { path: '/checkins/:id', component: { template: '<div/>' } },
+      { path: '/reviews', component: { template: '<div/>' } },
+      { path: '/tags', component: { template: '<div/>' } },
+    ],
+  })
+  router.push('/')
+  return { w: mount(HomeView, { global: { plugins: [router] } }), router }
+}
+
+describe('首页摘要', () => {
+  it('展示今日任务与项目子任务，勾选子任务同步项目状态', async () => {
+    const d = startOfDayTs(Date.now())
+    store.addTodo({ title: '今天要办的事', timeType: 'datetime', startAt: d + 10 * 3600000 })
+    const p = store.addProject({ name: '大项目' })
+    store.addSubTask({ projectId: p.id, name: '钉在首页的子任务', onHome: true, status: 'doing' })
+    const { w } = mountHome()
+    await nextTick()
+    expect(w.text()).toContain('今天要办的事')
+    expect(w.text()).toContain('钉在首页的子任务')
+    expect(w.text()).toContain('项目')
+    // 找到该子任务行的勾选按钮（第二个 check）
+    const checks = w.findAll('.h-row .check')
+    const subCheck = checks.find((c, i) => i === checks.length - 1)
+    await subCheck.trigger('click')
+    await nextTick()
+    const sub = store.state.projectSubTasks.find((s) => s.name === '钉在首页的子任务')
+    expect(sub.status).toBe('done')
+    // 已完成的子任务不再出现在首页今日列表
+    expect(w.text()).not.toContain('钉在首页的子任务')
+    w.unmount()
+  })
+
+  it('勾选今日待办任务完成', async () => {
+    const d = startOfDayTs(Date.now())
+    const t = store.addTodo({ title: '完成它', timeType: 'date', startAt: d })
+    const { w } = mountHome()
+    await nextTick()
+    await w.find('.h-row .check').trigger('click')
+    await nextTick()
+    expect(store.state.todos.find((x) => x.id === t.id).completed).toBe(true)
+    expect(w.find('.h-row-title.done').text()).toContain('完成它')
+    w.unmount()
+  })
+
+  it('项目进度卡片显示进度', async () => {
+    const p = store.addProject({ name: '学习项目' })
+    const s1 = store.addSubTask({ projectId: p.id, name: 'a' })
+    const s2 = store.addSubTask({ projectId: p.id, name: 'b' })
+    store.cycleSubTaskStatus(s1.id)
+    store.cycleSubTaskStatus(s1.id)
+    const { w } = mountHome()
+    await nextTick()
+    expect(w.text()).toContain('学习项目')
+    expect(w.text()).toContain('50%')
+    w.unmount()
+  })
+
+  it('专注统计与运行中按钮', async () => {
+    const d = startOfDayTs(Date.now())
+    store.addSession({ mode: 'pomodoro', targetType: 'none', startAt: d + 3600000, endAt: d + 3700000, durationMin: 25 })
+    const { w } = mountHome()
+    await nextTick()
+    expect(w.text()).toContain('25m')
+    expect(w.text()).toContain('1 次')
+    const startBtn = w.findAll('button').find((b) => b.text().includes('开始专注'))
+    expect(startBtn).toBeTruthy()
+    w.unmount()
+  })
+
+  it('今日打卡快捷打卡 +1', async () => {
+    const c = store.addCheckin({ name: '喝水', unit: '杯', dailyTargetCount: 3 })
+    const { w } = mountHome()
+    await nextTick()
+    expect(w.text()).toContain('0/3 杯')
+    await w.find('.checkin-mini').trigger('click')
+    await nextTick()
+    expect(store.state.checkinRecords).toHaveLength(1)
+    expect(w.text()).toContain('1/3 杯')
+    w.unmount()
+  })
+
+  it('即将到期显示 48h 内任务', async () => {
+    store.addTodo({ title: '两小时后交表', timeType: 'datetime', startAt: Date.now() + 2 * 3600000 })
+    const { w } = mountHome()
+    await nextTick()
+    expect(w.text()).toContain('两小时后交表')
+    w.unmount()
+  })
+
+  it('未写日复盘时提示，写后变化', async () => {
+    const { w } = mountHome()
+    await nextTick()
+    expect(w.text()).toContain('今天还没写日复盘')
+    store.addReview({ type: 'day', periodDate: startOfDayTs(Date.now()), fields: { summary: 'x' } })
+    await nextTick()
+    expect(w.text()).toContain('今天的日复盘已完成')
+    w.unmount()
+  })
+})

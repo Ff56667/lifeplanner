@@ -1,0 +1,383 @@
+import { DAY_MS, startOfDayTs, endOfDayTs, isSameDayTs, fmtDate } from './utils/date.js'
+
+// ---------- 待办 ----------
+
+export function todoOverdue(t, nowTs = Date.now()) {
+  if (t.completed) return false
+  switch (t.timeType) {
+    case 'date':
+      return t.startAt != null && endOfDayTs(t.startAt) < nowTs
+    case 'datetime':
+      return t.startAt != null && t.startAt < nowTs
+    case 'range':
+      return t.endAt != null && t.endAt < nowTs
+    default:
+      return false
+  }
+}
+
+export function todoActiveOnDay(t, dayTs) {
+  switch (t.timeType) {
+    case 'date':
+      return t.startAt != null && isSameDayTs(t.startAt, dayTs)
+    case 'datetime':
+      return t.startAt != null && isSameDayTs(t.startAt, dayTs)
+    case 'range':
+      return t.startAt != null && t.endAt != null && t.startAt < dayTs + DAY_MS && t.endAt >= dayTs
+    default:
+      return false
+  }
+}
+
+export function selectDueTodos(todos, mode, nowTs = Date.now()) {
+  if (mode === 'overdue') return todos.filter((t) => !t.completed && todoOverdue(t, nowTs))
+  if (mode === 'today') {
+    const d = startOfDayTs(nowTs)
+    return todos.filter((t) => todoActiveOnDay(t, d))
+  }
+  return [...todos]
+}
+
+export function todoRoots(todos) {
+  return todos.filter((t) => !t.parentId).sort((a, b) => (a.order || 0) - (b.order || 0))
+}
+
+export function todoChildren(todos, parentId) {
+  return todos.filter((t) => t.parentId === parentId).sort((a, b) => (a.order || 0) - (b.order || 0))
+}
+
+export function subtreeStats(todos, id) {
+  let total = 0
+  let done = 0
+  const stack = [id]
+  while (stack.length) {
+    const pid = stack.pop()
+    for (const t of todos) {
+      if (t.parentId === pid) {
+        total += 1
+        if (t.completed) done += 1
+        stack.push(t.id)
+      }
+    }
+  }
+  return { total, done, allDone: total > 0 && done === total }
+}
+
+export function subtreeIds(todos, id) {
+  const out = [id]
+  const stack = [id]
+  while (stack.length) {
+    const pid = stack.pop()
+    for (const t of todos) {
+      if (t.parentId === pid) {
+        out.push(t.id)
+        stack.push(t.id)
+      }
+    }
+  }
+  return out
+}
+
+// 返回树中“自身命中或含命中后代”的节点集合（用于树形过滤渲染）
+export function visibleTreeSet(todos, hitIds) {
+  const childrenOf = new Map()
+  for (const t of todos) {
+    if (t.parentId) {
+      if (!childrenOf.has(t.parentId)) childrenOf.set(t.parentId, [])
+      childrenOf.get(t.parentId).push(t)
+    }
+  }
+  const visible = new Set()
+  const containsHit = (id) => {
+    let any = hitIds.has(id)
+    for (const c of childrenOf.get(id) || []) {
+      if (containsHit(c.id)) any = true
+    }
+    if (any) visible.add(id)
+    return any
+  }
+  for (const t of todos) {
+    if (!t.parentId) containsHit(t.id)
+  }
+  return visible
+}
+
+export function todayCompletedCount(state, nowTs = Date.now()) {
+  const d = startOfDayTs(nowTs)
+  return state.todos.filter((t) => t.completed && t.completedAt != null && t.completedAt >= d && t.completedAt < d + DAY_MS).length
+}
+
+export function dueSoonItems(state, nowTs = Date.now(), windowMs = 48 * 3600000) {
+  const out = []
+  for (const t of state.todos) {
+    if (t.completed) continue
+    if ((t.timeType === 'datetime' || t.timeType === 'range') && t.startAt != null && t.startAt >= nowTs && t.startAt <= nowTs + windowMs) {
+      out.push({ kind: 'todo', at: t.startAt, title: t.title, id: t.id, item: t })
+    }
+  }
+  for (const p of state.projects) {
+    if (!p.completed && p.deadline != null && p.deadline >= nowTs && p.deadline <= nowTs + windowMs) {
+      out.push({ kind: 'project', at: p.deadline, title: p.name, id: p.id, item: p })
+    }
+  }
+  return out.sort((a, b) => a.at - b.at)
+}
+
+// ---------- 项目 ----------
+
+export function projectSubTasks(state, projectId) {
+  return state.projectSubTasks.filter((s) => s.projectId === projectId).sort((a, b) => (a.order || 0) - (b.order || 0))
+}
+
+export function projectStats(state, projectId) {
+  const subs = projectSubTasks(state, projectId)
+  const done = subs.filter((s) => s.status === 'done').length
+  return {
+    total: subs.length,
+    done,
+    pct: subs.length ? Math.round((done / subs.length) * 100) : 0,
+    allDone: subs.length > 0 && done === subs.length,
+  }
+}
+
+export function activeProjects(state) {
+  return state.projects.filter((p) => !p.completed).sort((a, b) => (a.order || 0) - (b.order || 0))
+}
+
+export function archivedProjects(state) {
+  return state.projects.filter((p) => p.completed).sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0))
+}
+
+export function onHomeSubTasks(state) {
+  const active = new Set(activeProjects(state).map((p) => p.id))
+  return state.projectSubTasks
+    .filter((s) => s.onHome && s.status !== 'done' && active.has(s.projectId))
+    .sort((a, b) => (a.dueAt || 0) - (b.dueAt || 0))
+}
+
+export function subTaskOverdue(s, nowTs = Date.now()) {
+  return s.status !== 'done' && s.dueAt != null && s.dueAt < nowTs
+}
+
+export function projectOverdue(p, nowTs = Date.now()) {
+  if (p.completed || p.deadline == null) return false
+  return endOfDayTs(p.deadline) < nowTs
+}
+
+export function projectById(state, id) {
+  return state.projects.find((p) => p.id === id) || null
+}
+
+// ---------- 专注 ----------
+
+export function sessionsOnDay(sessions, dayTs) {
+  const s = startOfDayTs(dayTs)
+  return sessions.filter((x) => x.startAt != null && x.startAt >= s && x.startAt < s + DAY_MS)
+}
+
+export function todayFocusStats(sessions, nowTs = Date.now()) {
+  const list = sessionsOnDay(sessions, nowTs)
+  return {
+    count: list.length,
+    minutes: list.reduce((a, s) => a + (s.durationMin || 0), 0),
+  }
+}
+
+export function sessionsOfTarget(sessions, targetType, targetId) {
+  return sessions
+    .filter((s) => s.targetType === targetType && s.targetId === targetId)
+    .sort((a, b) => b.startAt - a.startAt)
+}
+
+// ---------- 打卡 ----------
+
+export function checkinActive(c, nowTs = Date.now()) {
+  const d = startOfDayTs(nowTs)
+  if (c.startDate != null && d < startOfDayTs(c.startDate)) return false
+  if (c.endDate != null && d > endOfDayTs(c.endDate)) return false
+  return true
+}
+
+export function indexCheckinRecords(records, checkinId) {
+  const map = {}
+  for (const r of records) {
+    if (r.checkinId !== checkinId) continue
+    const k = fmtDate(r.at)
+    if (!map[k]) map[k] = []
+    map[k].push(r)
+  }
+  return map
+}
+
+export function dayRecordStats(map, dayTs) {
+  const rs = map[fmtDate(dayTs)] || []
+  let counts = 0
+  let totalDuration = 0
+  for (const r of rs) {
+    counts += r.count || 0
+    totalDuration += r.durationMin || 0
+  }
+  return { counts, totalDuration, records: rs.length }
+}
+
+export function checkinDayMet(c, map, dayTs) {
+  const s = dayRecordStats(map, dayTs)
+  if (s.counts < c.dailyTargetCount) return false
+  if (c.fixedDurationMin != null && s.totalDuration < c.dailyTargetCount * c.fixedDurationMin) return false
+  return true
+}
+
+export function checkinStreak(c, map, nowTs = Date.now()) {
+  let streak = 0
+  let day = startOfDayTs(nowTs)
+  if (!checkinDayMet(c, map, day)) day -= DAY_MS
+  while (checkinDayMet(c, map, day)) {
+    streak += 1
+    day -= DAY_MS
+  }
+  return streak
+}
+
+export function chartDailySeries(map, fromDayTs, dayCount) {
+  const arr = []
+  for (let i = dayCount - 1; i >= 0; i -= 1) {
+    const day = fromDayTs - i * DAY_MS
+    const st = dayRecordStats(map, day)
+    arr.push({ ts: day, counts: st.counts, duration: st.totalDuration, records: st.records })
+  }
+  return arr
+}
+
+export function checkinStatsRange(c, map, fromTs, toTsExclusive) {
+  let totalDays = 0
+  let metDays = 0
+  let totalCounts = 0
+  let totalDuration = 0
+  let day = startOfDayTs(fromTs)
+  const end = startOfDayTs(toTsExclusive - 1)
+  while (day <= end) {
+    const st = dayRecordStats(map, day)
+    totalDays += 1
+    totalCounts += st.counts
+    totalDuration += st.totalDuration
+    if (checkinDayMet(c, map, day)) metDays += 1
+    day += DAY_MS
+  }
+  return { totalDays, metDays, totalCounts, totalDuration, metRate: totalDays ? Math.round((metDays / totalDays) * 100) : 0 }
+}
+
+export function checkinTodayList(state, nowTs = Date.now()) {
+  return state.checkins.map((c) => {
+    const map = indexCheckinRecords(state.checkinRecords, c.id)
+    const day = startOfDayTs(nowTs)
+    const met = checkinDayMet(c, map, day)
+    const st = dayRecordStats(map, day)
+    return {
+      checkin: c,
+      stat: st,
+      met,
+      streak: checkinStreak(c, map, nowTs),
+      active: checkinActive(c, nowTs),
+    }
+  })
+}
+
+export function todayMetCount(state, nowTs = Date.now()) {
+  const day = startOfDayTs(nowTs)
+  let met = 0
+  for (const c of state.checkins) {
+    const map = indexCheckinRecords(state.checkinRecords, c.id)
+    if (checkinDayMet(c, map, day)) met += 1
+  }
+  return met
+}
+
+// ---------- 日历聚合 ----------
+
+export function calendarItems(state, startTs, endTsExclusive) {
+  const items = []
+  for (const t of state.todos) {
+    if (t.timeType === 'date') {
+      if (t.startAt != null && t.startAt >= startTs && t.startAt < endTsExclusive) {
+        items.push({ kind: 'allDay', id: t.id, ts: t.startAt, ref: 'todo', todo: t })
+      }
+    } else if (t.timeType === 'datetime') {
+      if (t.startAt != null && t.startAt >= startTs && t.startAt < endTsExclusive) {
+        items.push({ kind: 'point', id: t.id, ts: t.startAt, ref: 'todo', todo: t })
+      }
+    } else if (t.timeType === 'range') {
+      if (t.startAt != null && t.endAt != null) {
+        const s = Math.max(t.startAt, startTs)
+        const e = Math.min(t.endAt, endTsExclusive)
+        if (s < e) {
+          items.push({ kind: 'range', id: t.id, ts: s, startTs: s, endTs: e, ref: 'todo', todo: t })
+        }
+      }
+    }
+  }
+  for (const se of state.sessions) {
+    if (se.startAt != null && se.startAt >= startTs && se.startAt < endTsExclusive) {
+      items.push({ kind: 'session', id: se.id, ts: se.startAt, endTs: se.endAt || se.startAt, ref: 'session', session: se })
+    }
+  }
+  return items.sort((a, b) => a.ts - b.ts)
+}
+
+// ---------- 标签 ----------
+
+export function tagCounts(state) {
+  const c = {}
+  for (const tg of state.tags) c[tg.id] = { todo: 0, project: 0, sub: 0 }
+  const bump = (arr, key) => {
+    for (const it of arr) {
+      for (const id of it.tagIds || []) if (c[id]) c[id][key] += 1
+    }
+  }
+  bump(state.todos, 'todo')
+  bump(state.projects, 'project')
+  bump(state.projectSubTasks, 'sub')
+  return c
+}
+
+export function tagEntities(state, tagId) {
+  const has = (it) => (it.tagIds || []).includes(tagId)
+  return {
+    todos: state.todos.filter(has),
+    projects: state.projects.filter(has),
+    subTasks: state.projectSubTasks.filter(has),
+  }
+}
+
+export function tagOf(state, tagId) {
+  return state.tags.find((t) => t.id === tagId) || null
+}
+
+export function tagsOf(state, tagIds) {
+  const map = {}
+  for (const t of state.tags) map[t.id] = t
+  return (tagIds || []).map((id) => map[id]).filter(Boolean)
+}
+
+// ---------- 复盘 ----------
+
+export function reviewsFor(state, type) {
+  return state.reviews
+    .filter((r) => r.type === type)
+    .sort((a, b) => (b.periodDate || 0) - (a.periodDate || 0))
+}
+
+export function reviewExistsForPeriod(state, type, anchorTs) {
+  return state.reviews.some((r) => r.type === type && r.periodDate === anchorTs)
+}
+
+export function completedTodosInRange(state, startTs, endTsExclusive) {
+  return state.todos
+    .filter((t) => t.completed && t.completedAt != null && t.completedAt >= startTs && t.completedAt < endTsExclusive)
+    .sort((a, b) => b.completedAt - a.completedAt)
+}
+
+export function archivedProjectsInRange(state, startTs, endTsExclusive) {
+  return state.projects
+    .filter((p) => p.completed && p.completedAt != null && p.completedAt >= startTs && p.completedAt < endTsExclusive)
+    .sort((a, b) => b.completedAt - a.completedAt)
+}

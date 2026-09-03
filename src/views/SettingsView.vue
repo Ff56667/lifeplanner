@@ -1,0 +1,272 @@
+<template>
+  <div class="settings">
+    <section class="card s-card">
+      <h2 class="s-title"><Icon name="settings" :size="16" /> 外观主题</h2>
+      <div class="theme-grid">
+        <button
+          v-for="t in THEME_LIST"
+          :key="t.id"
+          type="button"
+          class="theme-card"
+          :class="{ on: store.state.settings.theme === t.id }"
+          @click="store.setSetting('theme', t.id)"
+        >
+          <span class="sw-row">
+            <i class="sw big" :style="{ background: t.primary }" />
+            <i class="sw big" :style="{ background: t.accent }" />
+          </span>
+          <span class="theme-name">{{ t.name }}</span>
+        </button>
+      </div>
+    </section>
+
+    <section class="card s-card">
+      <h2 class="s-title"><Icon name="clock" :size="16" /> 专注计时</h2>
+      <div class="param-row">
+        <div class="field">
+          <span class="field-label">番茄专注时长（分钟）</span>
+          <input v-model.number="focusMin" type="number" min="1" max="120" class="input" @change="applyFocusSettings" />
+        </div>
+        <div class="field">
+          <span class="field-label">短休息（分钟）</span>
+          <input v-model.number="breakMin" type="number" min="1" max="60" class="input" @change="applyFocusSettings" />
+        </div>
+        <div class="field">
+          <span class="field-label">每日专注目标（分钟）</span>
+          <input v-model.number="goalMin" type="number" min="0" class="input" @change="applyFocusSettings" />
+        </div>
+      </div>
+      <p class="muted tip-line">修改在下次开始计时时生效</p>
+    </section>
+
+    <section class="card s-card">
+      <h2 class="s-title"><Icon name="layers" :size="16" /> 数据备份</h2>
+      <p class="muted desc">
+        所有数据只保存在本机浏览器中。清理浏览器数据或更换设备可能丢失，建议定期导出备份。
+        当前数据约 {{ sizeText }}。
+      </p>
+      <div class="row gap8 wrap">
+        <button type="button" class="btn btn-primary btn-sm" @click="doExport">
+          <Icon name="download" :size="14" /> 导出全部数据
+        </button>
+        <button type="button" class="btn btn-outline btn-sm" @click="fileInput.click()">
+          <Icon name="upload" :size="14" /> 导入备份
+        </button>
+        <input ref="fileInput" type="file" accept="application/json,.json" class="hidden" @change="doImport" />
+        <button type="button" class="btn btn-danger btn-sm" @click="clearOpen = true">
+          <Icon name="alert" :size="14" /> 清空全部数据
+        </button>
+      </div>
+    </section>
+
+    <section class="card s-card">
+      <h2 class="s-title"><Icon name="checkCircle" :size="16" /> 关于</h2>
+      <p class="muted desc">
+        Ultimate Life System v0.1.0 · 本地任务与项目管理<br />
+        数据存放于本机 IndexedDB，无需账号，离线可用。
+      </p>
+    </section>
+
+    <BaseModal :open="clearOpen" title="清空全部数据" @close="clearOpen = false">
+      <div class="clear-box">
+        <p>此操作将删除全部任务、项目、打卡、复盘与专注记录，且不可恢复（执行前会自动备份当前数据到本地槽位）。</p>
+        <p class="muted">请输入「清空」以确认：</p>
+        <input v-model="confirmWord" class="input" placeholder="清空" />
+        <div class="actions">
+          <button type="button" class="btn btn-ghost" @click="clearOpen = false">取消</button>
+          <button type="button" class="btn btn-danger" :disabled="confirmWord.trim() !== '清空'" @click="doClear">清空全部</button>
+        </div>
+      </div>
+    </BaseModal>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed } from 'vue'
+import { store } from '../store.js'
+import { THEME_LIST } from '../theme.js'
+import { showToast } from '../ui.js'
+import { askConfirm } from '../ui.js'
+import { fileDateStamp } from '../format.js'
+import Icon from '../components/ui/Icon.vue'
+import BaseModal from '../components/ui/BaseModal.vue'
+
+const focusMin = ref(store.state.settings.pomodoroFocusMin)
+const breakMin = ref(store.state.settings.pomodoroBreakMin)
+const goalMin = ref(store.state.settings.dailyFocusGoalMin)
+
+const fileInput = ref(null)
+const clearOpen = ref(false)
+const confirmWord = ref('')
+
+const sizeText = computed(() => {
+  const bytes = new Blob([JSON.stringify(store.exportData())]).size
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(2)} MB`
+})
+
+function applyFocusSettings() {
+  store.setSetting('pomodoroFocusMin', Math.max(1, Math.min(180, Math.round(focusMin.value) || 25)))
+  store.setSetting('pomodoroBreakMin', Math.max(1, Math.min(60, Math.round(breakMin.value) || 5)))
+  store.setSetting('dailyFocusGoalMin', Math.max(0, Math.round(goalMin.value) || 0))
+  showToast('计时设置已保存')
+}
+
+function doExport() {
+  const data = store.exportData()
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `ultimate-life-system-backup-${fileDateStamp()}.json`
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+  showToast('已导出备份文件')
+}
+
+function readFileAsText(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsText(file)
+  })
+}
+
+async function doImport(e) {
+  const file = e.target.files && e.target.files[0]
+  e.target.value = ''
+  if (!file) return
+  try {
+    const text = await readFileAsText(file)
+    const data = JSON.parse(text)
+    await store.importData(data)
+    focusMin.value = store.state.settings.pomodoroFocusMin
+    breakMin.value = store.state.settings.pomodoroBreakMin
+    goalMin.value = store.state.settings.dailyFocusGoalMin
+    showToast('导入成功')
+  } catch (err) {
+    showToast('导入失败：' + (err && err.message ? err.message : '文件格式不正确'), 'err')
+  }
+}
+
+async function doClear() {
+  const ok = await askConfirm({
+    title: '最后确认',
+    message: '即将清空全部数据。当前数据会先自动备份，但仍建议先导出文件。继续？',
+    danger: true,
+    okText: '清空',
+  })
+  if (!ok) return
+  await store.clearAll()
+  focusMin.value = store.state.settings.pomodoroFocusMin
+  breakMin.value = store.state.settings.pomodoroBreakMin
+  goalMin.value = store.state.settings.dailyFocusGoalMin
+  clearOpen.value = false
+  confirmWord.value = ''
+  showToast('已清空全部数据')
+}
+</script>
+
+<style scoped>
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.s-card {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.s-title {
+  margin: 0;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+.theme-card {
+  border: 2px solid transparent;
+  border-radius: 12px;
+  padding: 10px;
+  background: rgba(0, 0, 0, 0.02);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  transition: border-color 0.15s ease;
+}
+
+.theme-card.on {
+  border-color: var(--primary-deep);
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
+}
+
+.sw-row {
+  display: flex;
+  gap: 6px;
+}
+
+.sw {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: inline-block;
+}
+
+.theme-name {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.param-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.tip-line {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.hidden {
+  display: none;
+}
+
+.clear-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.clear-box p {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+</style>

@@ -1,0 +1,560 @@
+<template>
+  <div class="home">
+    <header class="hello">
+      <h1 class="greet">{{ greetText }}</h1>
+      <p class="muted date-line">{{ fullDateText }}</p>
+    </header>
+
+    <div class="home-grid">
+      <!-- 今日待办 -->
+      <section class="card h-card">
+        <div class="h-head">
+          <h2 class="h-title"><Icon name="todo" :size="16" /> 今日计划</h2>
+          <button type="button" class="more-btn muted" @click="router.push('/todos')">全部 ›</button>
+        </div>
+        <div v-if="todayList.length" class="h-list">
+          <div v-for="row in todayList" :key="row.key" class="h-row">
+            <button
+              type="button"
+              class="check"
+              :class="{ on: row.done }"
+              @click="toggleRow(row)"
+            >
+              <Icon v-if="row.done" name="check" :size="12" />
+            </button>
+            <div class="h-row-main" @click="gotoRow(row)">
+              <span class="h-row-title" :class="{ done: row.done }">{{ row.title }}</span>
+              <span v-if="row.timeText" class="time-mini muted">{{ row.timeText }}</span>
+              <span v-if="row.kind === 'sub'" class="sub-tag">项目</span>
+            </div>
+            <button
+              type="button"
+              class="focus-mini"
+              title="开始专注"
+              @click.stop="store.openFocus({ mode: 'pomodoro', targetType: row.kind === 'sub' ? 'projectSub' : 'todo', targetId: row.id })"
+            >
+              <Icon name="clock" :size="14" />
+            </button>
+          </div>
+        </div>
+        <p v-else class="muted empty-tip">今天没有待办，享受轻松的一天。</p>
+      </section>
+
+      <!-- 项目进度 -->
+      <section class="card h-card">
+        <div class="h-head">
+          <h2 class="h-title"><Icon name="briefcase" :size="16" /> 项目进度</h2>
+          <button type="button" class="more-btn muted" @click="router.push('/projects')">全部 ›</button>
+        </div>
+        <div v-if="projList.length" class="proj-list">
+          <button v-for="p in projList" :key="p.id" type="button" class="proj-row" @click="router.push(`/projects/${p.id}`)">
+            <div class="row-between">
+              <span class="proj-name">{{ p.name }}</span>
+              <span class="muted proj-dead" :class="{ late: isOverdue(p) }">{{ deadlineText(p.deadline) }}</span>
+            </div>
+            <div class="row gap8">
+              <ProgressBar :value="statsOf(p).pct" />
+              <span class="pct">{{ statsOf(p).pct }}%</span>
+            </div>
+          </button>
+        </div>
+        <p v-else-if="!store.state.projects.length" class="muted empty-tip">还没有项目，去建一个吧。</p>
+        <p v-else class="muted empty-tip">全部项目已完成。</p>
+      </section>
+
+      <!-- 专注 -->
+      <section class="card h-card">
+        <div class="h-head">
+          <h2 class="h-title"><Icon name="clock" :size="16" /> 今日专注</h2>
+          <button type="button" class="more-btn muted" @click="router.push('/focus')">专注页 ›</button>
+        </div>
+        <div class="focus-body">
+          <div class="focus-stats">
+            <span class="big-num">{{ fmtFocusMinute(focusStats.minutes) }}</span>
+            <span class="muted">{{ focusStats.count }} 次 · 目标 {{ store.state.settings.dailyFocusGoalMin }} 分钟</span>
+          </div>
+          <button
+            v-if="running"
+            type="button"
+            class="btn btn-lg btn-accent resume-btn"
+            @click="store.openFocus({})"
+          >
+            <Icon name="play" :size="17" /> 回到专注（进行中）
+          </button>
+          <button v-else type="button" class="btn btn-lg btn-accent resume-btn" @click="store.openFocus({})">
+            <Icon name="play" :size="17" /> 开始专注
+          </button>
+        </div>
+      </section>
+
+      <!-- 打卡 -->
+      <section class="card h-card">
+        <div class="h-head">
+          <h2 class="h-title"><Icon name="checkCircle" :size="16" /> 今日打卡</h2>
+          <button type="button" class="more-btn muted" @click="router.push('/checkins')">全部 ›</button>
+        </div>
+        <div v-if="checkinList.length" class="h-list">
+          <div v-for="it in checkinList" :key="it.checkin.id" class="h-row">
+            <div class="h-row-main" @click="router.push(`/checkins/${it.checkin.id}`)">
+              <span class="h-row-title" :class="{ met: it.met }">{{ it.checkin.name }}</span>
+              <span class="time-mini muted" :class="{ met: it.met }">
+                {{ progressText(it) }}{{ it.met ? ' · 已达标' : '' }}
+              </span>
+            </div>
+            <button type="button" class="checkin-mini" :class="{ met: it.met }" :disabled="!it.active" @click.stop="quickCheckin(it)">
+              <Icon name="plus" :size="13" />
+            </button>
+          </div>
+        </div>
+        <p v-else class="muted empty-tip">还没有打卡项目。</p>
+      </section>
+
+      <!-- 即将到期 -->
+      <section class="card h-card">
+        <div class="h-head">
+          <h2 class="h-title"><Icon name="alert" :size="16" /> 即将到期</h2>
+        </div>
+        <div v-if="dueSoon.length" class="h-list">
+          <button v-for="it in dueSoon" :key="it.kind + it.id" type="button" class="due-row" @click="gotoDue(it)">
+            <span class="due-tag" :class="it.kind">{{ it.kind === 'todo' ? '任务' : '项目' }}</span>
+            <span class="due-name">{{ it.title }}</span>
+            <span class="muted due-time">{{ fmtTime(it.at) }}</span>
+          </button>
+        </div>
+        <p v-else class="muted empty-tip">未来 48 小时没有到期安排。</p>
+      </section>
+
+      <!-- 复盘入口 -->
+      <section class="card h-card">
+        <div class="h-head">
+          <h2 class="h-title"><Icon name="refresh" :size="16" /> 复盘</h2>
+          <button type="button" class="more-btn muted" @click="router.push('/reviews')">去复盘 ›</button>
+        </div>
+        <p v-if="!todayReviewDone" class="hint-line warn-line">今天还没写日复盘，花两分钟回顾一下。</p>
+        <p v-else class="hint-line">今天的日复盘已完成。</p>
+        <div class="row gap6 link-row">
+          <button type="button" class="btn btn-sm btn-outline" @click="router.push('/tags')">
+            <Icon name="tag" :size="13" /> 标签
+          </button>
+          <button type="button" class="btn btn-sm btn-outline" @click="router.push('/reviews')">
+            <Icon name="book" :size="13" /> 历史复盘
+          </button>
+        </div>
+      </section>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, onBeforeUnmount } from 'vue'
+import { useRouter } from 'vue-router'
+import { store } from '../store.js'
+import {
+  todoActiveOnDay,
+  onHomeSubTasks,
+  activeProjects,
+  projectStats,
+  projectOverdue,
+  todayFocusStats,
+  checkinTodayList,
+  dueSoonItems,
+  reviewsFor,
+} from '../selectors.js'
+import { startOfDayTs, fmtTime } from '../utils/date.js'
+import { fmtFullDate, todoTimeText, fmtFocusMinute, deadlineText } from '../format.js'
+import Icon from '../components/ui/Icon.vue'
+import ProgressBar from '../components/ui/ProgressBar.vue'
+import { showToast } from '../ui.js'
+
+const router = useRouter()
+const nowTs = ref(Date.now())
+
+const timer = setInterval(() => {
+  nowTs.value = Date.now()
+}, 60000)
+onBeforeUnmount(() => clearInterval(timer))
+
+const greetText = computed(() => {
+  const h = new Date(nowTs.value).getHours()
+  if (h < 6) return '夜深了'
+  if (h < 12) return '早上好'
+  if (h < 18) return '下午好'
+  return '晚上好'
+})
+
+const fullDateText = computed(() => fmtFullDate(nowTs.value))
+
+const todayList = computed(() => {
+  const d = startOfDayTs(nowTs.value)
+  const rows = []
+  for (const t of store.state.todos) {
+    if (!t.parentId && todoActiveOnDay(t, d)) {
+      rows.push({
+        key: 'todo' + t.id,
+        kind: 'todo',
+        id: t.id,
+        title: t.title,
+        done: t.completed,
+        timeText: todoTimeText(t),
+        completedAt: t.completedAt,
+      })
+    }
+  }
+  for (const s of onHomeSubTasks(store.state)) {
+    rows.push({
+      key: 'sub' + s.id,
+      kind: 'sub',
+      id: s.id,
+      title: s.name,
+      done: false,
+      timeText: s.dueAt ? todoTimeText({ timeType: 'datetime', startAt: s.dueAt }) : '',
+      completedAt: null,
+    })
+  }
+  return rows.sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (b.completedAt || 0) - (a.completedAt || 0))
+})
+
+function toggleRow(row) {
+  if (row.kind === 'sub') {
+    const s = store.state.projectSubTasks.find((x) => x.id === row.id)
+    if (s && s.status !== 'done') store.cycleSubTaskStatus(s.id)
+  } else {
+    store.toggleTodo(row.id)
+  }
+}
+
+function gotoRow(row) {
+  router.push('/todos')
+}
+
+const projList = computed(() => activeProjects(store.state).slice(0, 3))
+
+function statsOf(p) {
+  return projectStats(store.state, p.id)
+}
+
+function isOverdue(p) {
+  return projectOverdue(p, nowTs.value)
+}
+
+const focusStats = computed(() => todayFocusStats(store.state.sessions, nowTs.value))
+const running = computed(() => store.focusState.phase === 'run' || store.focusState.phase === 'pause')
+
+const checkinList = computed(() => checkinTodayList(store.state, nowTs.value).filter((i) => i.active))
+
+function progressText(it) {
+  const c = it.checkin
+  if (c.fixedDurationMin) return `${it.stat.totalDuration}/${c.dailyTargetCount * c.fixedDurationMin} 分钟`
+  return `${it.stat.counts}/${c.dailyTargetCount} ${c.unit}`
+}
+
+function quickCheckin(it) {
+  const c = it.checkin
+  if (c.fixedDurationMin) {
+    store.addCheckinRecord(c.id, { durationMin: c.fixedDurationMin })
+    showToast(`已记录 ${c.fixedDurationMin} 分钟`)
+  } else {
+    store.addCheckinRecord(c.id, { count: 1 })
+    showToast(`已打卡 1 ${c.unit}`)
+  }
+}
+
+const dueSoon = computed(() => dueSoonItems(store.state, nowTs.value, 48 * 3600000))
+
+function gotoDue(it) {
+  router.push(it.kind === 'todo' ? '/todos' : `/projects/${it.id}`)
+}
+
+const todayReviewDone = computed(() => reviewsFor(store.state, 'day').some((r) => r.periodDate === startOfDayTs(nowTs.value)))
+</script>
+
+<style scoped>
+.home {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.hello {
+  padding: 4px 2px;
+}
+
+.greet {
+  margin: 0;
+  font-size: 24px;
+}
+
+.date-line {
+  margin: 2px 0 0;
+}
+
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.h-card {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.h-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.h-title {
+  margin: 0;
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--primary-deep);
+}
+
+.more-btn {
+  background: none;
+  font-size: 12.5px;
+}
+
+.h-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.h-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+.h-row:last-child {
+  border-bottom: none;
+}
+
+.check {
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  background: var(--card);
+  color: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.check.on {
+  background: var(--primary-deep);
+  border-color: var(--primary-deep);
+  color: #fff;
+}
+
+.h-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  cursor: pointer;
+}
+
+.h-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14.5px;
+}
+
+.h-row-title.done {
+  color: var(--text-dim);
+  text-decoration: line-through;
+}
+
+.h-row-title.met {
+  color: var(--success);
+}
+
+.time-mini {
+  font-size: 11.5px;
+}
+
+.time-mini.met {
+  color: var(--success);
+  font-weight: 700;
+}
+
+.sub-tag {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--accent-deep);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-radius: 5px;
+  padding: 0 5px;
+  align-self: flex-start;
+}
+
+.focus-mini {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--accent-deep);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.empty-tip {
+  margin: 2px 0 6px;
+  font-size: 13px;
+}
+
+.proj-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.proj-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+.proj-row:last-child {
+  border-bottom: none;
+}
+
+.proj-name {
+  font-weight: 700;
+  font-size: 14.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.proj-dead.late {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.pct {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--primary-deep);
+}
+
+.focus-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.focus-stats {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.big-num {
+  font-size: 38px;
+  font-weight: 800;
+  color: var(--accent-deep);
+}
+
+.resume-btn {
+  border-radius: 999px;
+}
+
+.checkin-mini {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--primary-deep);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.checkin-mini.met {
+  background: color-mix(in srgb, var(--success) 16%, transparent);
+  color: var(--success);
+}
+
+.checkin-mini:disabled {
+  opacity: 0.4;
+}
+
+.due-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--line);
+  width: 100%;
+  text-align: left;
+}
+
+.due-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 5px;
+  flex: none;
+}
+
+.due-tag.todo {
+  background: color-mix(in srgb, var(--primary) 45%, transparent);
+  color: var(--primary-deep);
+}
+
+.due-tag.project {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent-deep);
+}
+
+.due-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+
+.due-time {
+  flex: none;
+}
+
+.hint-line {
+  margin: 0;
+  font-size: 13.5px;
+}
+
+.warn-line {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.link-row {
+  flex-wrap: wrap;
+}
+</style>
