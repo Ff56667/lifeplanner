@@ -59,9 +59,14 @@
       <div v-if="records.length" class="rec-list">
         <div v-for="r in records" :key="r.id" class="rec-row">
           <span class="mode-tag">打卡</span>
-          <span>{{ fmtDateTime(r.at) }}</span>
-          <span v-if="r.durationMin" class="muted">{{ r.durationMin }} 分钟</span>
-          <span v-else class="muted">{{ r.count }} {{ checkin.unit }}</span>
+          <div class="rec-main">
+            <div class="row gap8 rec-line">
+              <span>{{ fmtDateTime(r.at) }}</span>
+              <span v-if="r.durationMin" class="muted">{{ r.durationMin }} 分钟</span>
+              <span v-else class="muted">{{ r.count }} {{ checkin.unit }}</span>
+            </div>
+            <p v-if="r.note" class="rec-note muted">{{ r.note }}</p>
+          </div>
           <button type="button" class="mini-del" @click="delRecord(r)">
             <Icon name="x" :size="13" />
           </button>
@@ -254,11 +259,27 @@ async function doDelete() {
 
 .rec-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 9px;
   padding: 8px 0;
   border-bottom: 1px dashed var(--line);
   font-size: 13.5px;
+}
+
+.rec-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.rec-line {
+  gap: 8px;
+}
+
+.rec-note {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .mode-tag {

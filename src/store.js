@@ -329,13 +329,14 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     scheduleSave()
   }
 
-  function addCheckinRecord(checkinId, { count = 1, durationMin = 0, at = null } = {}) {
+  function addCheckinRecord(checkinId, { count = 1, durationMin = 0, at = null, note = '' } = {}) {
     const r = {
       id: uid(),
       checkinId,
       count: Number(count) || 1,
       durationMin: Number(durationMin) || 0,
       at: at == null ? now() : at,
+      note: String(note || '').trim(),
     }
     state.checkinRecords.push(r)
     scheduleSave()

@@ -97,7 +97,7 @@ describe('CheckinFormModal', () => {
 })
 
 describe('CheckinRecordModal', () => {
-  it('时长型记录时长', async () => {
+  it('时长型记录时长与日志备注', async () => {
     const c = store.addCheckin({ name: '阅读', fixedDurationMin: 30 })
     const w = mount(CheckinRecordModal, { props: { open: true, checkinId: c.id } })
     await nextTick()
@@ -105,12 +105,17 @@ describe('CheckinRecordModal', () => {
     input.value = '45'
     input.dispatchEvent(new Event('input'))
     await nextTick()
+    const textarea = document.body.querySelector('.modal-panel textarea')
+    textarea.value = '读完第三章'
+    textarea.dispatchEvent(new Event('input'))
+    await nextTick()
     const btns = [...document.body.querySelectorAll('.modal-panel button')]
     const submit = btns.find((b) => b.textContent.includes('记一次打卡'))
     submit.click()
     await nextTick()
     expect(store.state.checkinRecords).toHaveLength(1)
     expect(store.state.checkinRecords[0].durationMin).toBe(45)
+    expect(store.state.checkinRecords[0].note).toBe('读完第三章')
     w.unmount()
   })
 

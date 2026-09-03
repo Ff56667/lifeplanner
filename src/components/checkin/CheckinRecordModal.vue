@@ -22,6 +22,11 @@
         <input v-model.number="count" type="number" min="1" class="input" />
       </div>
 
+      <div class="field">
+        <span class="field-label">日志备注（可选）</span>
+        <textarea v-model="note" class="textarea" rows="2" placeholder="今天的感受 / 具体情况" />
+      </div>
+
       <div class="actions">
         <button type="button" class="btn btn-ghost" @click="$emit('close')">取消</button>
         <button type="button" class="btn btn-primary btn-lg" @click="submit">记一次打卡</button>
@@ -46,19 +51,24 @@ const emit = defineEmits(['close'])
 const checkin = computed(() => store.state.checkins.find((c) => c.id === props.checkinId) || null)
 const minutes = ref(30)
 const count = ref(1)
+const note = ref('')
 
 function submit() {
   const c = checkin.value
   if (!c) return
+  const payload = { note: note.value }
   if (c.fixedDurationMin) {
     const m = Math.max(1, Math.round(minutes.value) || 0)
-    store.addCheckinRecord(c.id, { durationMin: m })
+    payload.durationMin = m
+    store.addCheckinRecord(c.id, payload)
     showToast(`已记录 ${m} 分钟`)
   } else {
     const n = Math.max(1, Math.round(count.value) || 1)
-    store.addCheckinRecord(c.id, { count: n })
+    payload.count = n
+    store.addCheckinRecord(c.id, payload)
     showToast(`已打卡 ${n} ${c.unit}`)
   }
+  note.value = ''
   emit('close')
 }
 </script>

@@ -230,6 +230,14 @@ describe('打卡 actions', () => {
     expect(store.state.checkinRecords).toHaveLength(0)
   })
 
+  it('打卡记录可携带日志备注', () => {
+    const c = store.addCheckin({ name: '阅读' })
+    const r = store.addCheckinRecord(c.id, { durationMin: 30, note: '今天读得很专注' })
+    expect(r.note).toBe('今天读得很专注')
+    const r2 = store.addCheckinRecord(c.id, {})
+    expect(r2.note).toBe('')
+  })
+
   it('deleteCheckin 级联删除记录', () => {
     const c = store.addCheckin({ name: 'x' })
     store.addCheckinRecord(c.id, {})
