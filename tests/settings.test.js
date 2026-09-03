@@ -48,6 +48,17 @@ describe('设置页', () => {
     w.unmount()
   })
 
+  it('首页内容开关控制项目进度在首页的显示', async () => {
+    const w = mountView()
+    expect(w.text()).toContain('首页内容')
+    const sw = w.find('.opt-row .switch')
+    await sw.trigger('click')
+    expect(store.state.settings.showProjectsOnHome).toBe(false)
+    await sw.trigger('click')
+    expect(store.state.settings.showProjectsOnHome).toBe(true)
+    w.unmount()
+  })
+
   it('导出按钮触发下载流程不报错', async () => {
     store.addTodo({ title: '待备份' })
     const w = mountView()

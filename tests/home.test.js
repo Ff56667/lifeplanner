@@ -132,6 +132,20 @@ describe('首页摘要', () => {
     w.unmount()
   })
 
+  it('项目进度板块可一键隐藏并写入设置', async () => {
+    const p = store.addProject({ name: '要隐藏的项目' })
+    const { w } = mountHome()
+    await nextTick()
+    expect(w.text()).toContain('要隐藏的项目')
+    const hideBtn = w.findAll('button').find((b) => b.text().includes('隐藏'))
+    await hideBtn.trigger('click')
+    await nextTick()
+    expect(store.state.settings.showProjectsOnHome).toBe(false)
+    expect(w.text()).not.toContain('要隐藏的项目')
+    expect(w.text()).not.toContain('项目进度')
+    w.unmount()
+  })
+
   it('项目进度卡片显示进度', async () => {
     const p = store.addProject({ name: '学习项目' })
     const s1 = store.addSubTask({ projectId: p.id, name: 'a' })

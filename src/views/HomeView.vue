@@ -49,7 +49,7 @@
       </section>
 
       <!-- 项目进度 -->
-      <section class="card h-card" :style="cardStyle('projects')">
+      <section v-if="showProjectsOnHome" class="card h-card" :style="cardStyle('projects')">
         <div class="h-head">
           <div class="row gap4 head-left">
             <button type="button" class="drag-handle" aria-label="拖动调整顺序" @pointerdown.stop="dragStart('projects', $event)">
@@ -57,7 +57,10 @@
             </button>
             <h2 class="h-title"><Icon name="briefcase" :size="16" /> 项目进度</h2>
           </div>
-          <button type="button" class="more-btn muted" @click="router.push('/projects')">全部 ›</button>
+          <div class="row gap4">
+            <button type="button" class="more-btn muted" title="不在首页显示（可在设置中恢复）" @click="hideProjects">隐藏</button>
+            <button type="button" class="more-btn muted" @click="router.push('/projects')">全部 ›</button>
+          </div>
         </div>
         <div v-if="projList.length" class="proj-list">
           <button v-for="p in projList" :key="p.id" type="button" class="proj-row" @click="router.push(`/projects/${p.id}`)">
@@ -380,6 +383,13 @@ function statsOf(p) {
 
 function isOverdue(p) {
   return projectOverdue(p, nowTs.value)
+}
+
+const showProjectsOnHome = computed(() => store.state.settings.showProjectsOnHome !== false)
+
+function hideProjects() {
+  store.setSetting('showProjectsOnHome', false)
+  showToast('项目进度已隐藏，可在 设置 → 首页内容 中恢复')
 }
 
 const focusStats = computed(() => todayFocusStats(store.state.sessions, nowTs.value))

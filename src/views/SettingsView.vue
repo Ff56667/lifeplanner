@@ -40,6 +40,20 @@
     </section>
 
     <section class="card s-card">
+      <h2 class="s-title"><Icon name="home" :size="16" /> 首页内容</h2>
+      <div class="row-between opt-row">
+        <div class="opt-text">
+          <span class="opt-name">在首页显示项目进度</span>
+          <p class="muted opt-desc">关闭后首页不再显示“项目进度”板块，可在首页该板块点“隐藏”或随时在此恢复。</p>
+        </div>
+        <Switch
+          :model-value="store.state.settings.showProjectsOnHome !== false"
+          @update:model-value="store.setSetting('showProjectsOnHome', $event)"
+        />
+      </div>
+    </section>
+
+    <section class="card s-card">
       <h2 class="s-title"><Icon name="layers" :size="16" /> 数据备份</h2>
       <p class="muted desc">
         所有数据只保存在本机浏览器中。清理浏览器数据或更换设备可能丢失，建议定期导出备份。
@@ -90,6 +104,7 @@ import { askConfirm } from '../ui.js'
 import { fileDateStamp } from '../format.js'
 import Icon from '../components/ui/Icon.vue'
 import BaseModal from '../components/ui/BaseModal.vue'
+import Switch from '../components/ui/Switch.vue'
 
 const focusMin = ref(store.state.settings.pomodoroFocusMin)
 const breakMin = ref(store.state.settings.pomodoroBreakMin)
@@ -248,6 +263,25 @@ async function doClear() {
   margin: 0;
   font-size: 13px;
   line-height: 1.7;
+}
+
+.opt-row {
+  gap: 12px;
+  padding: 2px 0;
+}
+
+.opt-text {
+  min-width: 0;
+}
+
+.opt-name {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.opt-desc {
+  margin: 3px 0 0;
+  font-size: 12px;
 }
 
 .hidden {
