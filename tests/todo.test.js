@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { nextTick } from 'vue'
 import { store, defaultState } from '../src/store.js'
+import { todoOverdue } from '../src/selectors.js'
 import { parseDateStr, parseDateTimeStr, startOfDayTs, addDaysTs, DAY_MS, fmtDate } from '../src/utils/date.js'
 import TodoFormModal from '../src/components/todo/TodoFormModal.vue'
 import TaskItem from '../src/components/todo/TaskItem.vue'
@@ -277,6 +278,30 @@ describe('TaskDrawer 详情', () => {
     expect(panel.textContent).toContain('子X')
     expect(panel.textContent).toContain('1/1')
     expect(panel.textContent).toContain('25 分钟')
+  })
+
+  it('逾期任务可推迟：推迟期内不算逾期，可调整/取消', async () => {
+    const t = store.addTodo({ title: '过期汇报', timeType: 'datetime', startAt: Date.now() - 3600000 })
+    expect(todoOverdue(t, Date.now())).toBe(true)
+    // 抽屉为逾期任务提供推迟入口
+    const w = mount(TaskDrawer, { props: { open: true, todoId: t.id } })
+    await nextTick()
+    const panel = document.querySelector('.drawer-panel')
+    expect(panel.textContent).toContain('已逾期')
+    const delayBtn = [...panel.querySelectorAll('button')].find((b) => b.textContent.includes('推迟'))
+    expect(delayBtn).toBeTruthy()
+    w.unmount()
+    // 推迟期内不算逾期，到期未完成恢复逾期，取消推迟立即恢复逾期
+    const future = Date.now() + 3600000
+    store.updateTodo(t.id, { snoozeUntil: future })
+    let t2 = store.state.todos.find((x) => x.id === t.id)
+    expect(t2.snoozeUntil).toBe(future)
+    expect(todoOverdue(t2, Date.now())).toBe(false)
+    expect(todoOverdue(t2, future + 1000)).toBe(true)
+    store.updateTodo(t.id, { snoozeUntil: null })
+    t2 = store.state.todos.find((x) => x.id === t.id)
+    expect(t2.snoozeUntil).toBeNull()
+    expect(todoOverdue(t2, Date.now())).toBe(true)
   })
 
   it('抽屉点“创建副本”生成同内容的新未完成任务', async () => {

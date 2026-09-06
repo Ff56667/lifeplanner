@@ -5,6 +5,7 @@
         <span class="status-chip" :class="statusClass">{{ statusText }}</span>
         <span v-if="todo.priority" class="pri-badge" :class="'pri-' + todo.priority">{{ priorityLabelText }}</span>
         <span v-if="isOverdue" class="status-chip danger">已逾期</span>
+        <span v-if="delayActive" class="status-chip warn">已推迟至 {{ snoozeText }}</span>
       </div>
 
       <dl class="meta">
@@ -65,6 +66,9 @@
       </section>
 
       <div class="actions">
+        <button v-if="canDelay" type="button" class="btn btn-outline btn-sm" @click="delayOpen = true">
+          <Icon name="clock" :size="14" /> {{ delayActive ? '调整推迟' : '推迟（不算逾期）' }}
+        </button>
         <button type="button" class="btn btn-outline btn-sm" @click="duplicateTask">
           <Icon name="layers" :size="14" /> 创建副本
         </button>
@@ -78,20 +82,34 @@
           <Icon name="trash" :size="14" /> 删除
         </button>
       </div>
+      <BaseModal :open="delayOpen" title="推迟任务" @close="delayOpen = false">
+        <p class="muted" style="margin-bottom: 12px">推迟期间该任务不算逾期，到推迟时刻仍未完成则恢复逾期判定。</p>
+        <div class="delay-grid">
+          <button v-for="o in delayOptions" :key="o.label" type="button" class="delay-opt" @click="setDelay(o.ts)">
+            {{ o.label }}
+          </button>
+        </div>
+        <p v-if="todo.snoozeUntil" class="muted" style="margin: 12px 0 0">当前推迟至：{{ snoozeText }}</p>
+        <div class="row gap8" style="margin-top: 14px">
+          <button v-if="todo.snoozeUntil" type="button" class="btn btn-outline btn-sm" @click="clearDelay">取消推迟</button>
+          <button type="button" class="btn btn-sm" @click="delayOpen = false">关闭</button>
+        </div>
+      </BaseModal>
     </template>
   </Drawer>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { store } from '../../store.js'
 import { todoChildren, todoOverdue, subtreeStats } from '../../selectors.js'
 import { todoTimeText, recurText } from '../../format.js'
-import { fmtDateTime, fmtDurationMin } from '../../utils/date.js'
+import { fmtDateTime, fmtDurationMin, endOfDayTs, startOfDayTs, DAY_MS } from '../../utils/date.js'
 import { askConfirm, showToast } from '../../ui.js'
 import Drawer from '../ui/Drawer.vue'
 import Icon from '../ui/Icon.vue'
 import TagChips from '../ui/TagChips.vue'
+import BaseModal from '../ui/BaseModal.vue'
 
 const props = defineProps({
   todoId: { type: String, default: null },
@@ -120,6 +138,35 @@ const sessions = computed(() =>
 const statusText = computed(() => (todo.value ? (todo.value.completed ? '已完成' : '未完成') : ''))
 const statusClass = computed(() => (todo.value && todo.value.completed ? 'done' : 'open'))
 const priorityLabelText = computed(() => ({ high: '高优先级', medium: '中优先级', low: '低优先级' }[todo.value && todo.value.priority] || ''))
+
+const delayOpen = ref(false)
+const delayActive = computed(() => todo.value && todo.value.snoozeUntil != null && !todo.value.completed && Date.now() < todo.value.snoozeUntil)
+const snoozeText = computed(() => (todo.value && todo.value.snoozeUntil ? fmtDateTime(todo.value.snoozeUntil) : ''))
+const canDelay = computed(() => todo.value && todo.value.timeType !== 'none' && (isOverdue.value || delayActive.value))
+const delayOptions = computed(() => {
+  const n = Date.now()
+  return [
+    { label: '1 小时后', ts: n + 3600000 },
+    { label: '今晚 23:59', ts: endOfDayTs(n) },
+    { label: '明天 09:00', ts: startOfDayTs(n) + DAY_MS + 9 * 3600000 },
+    { label: '3 天后', ts: n + 3 * DAY_MS },
+    { label: '一周后', ts: n + 7 * DAY_MS },
+  ]
+})
+
+function setDelay(ts) {
+  if (!todo.value) return
+  store.updateTodo(todo.value.id, { snoozeUntil: ts })
+  delayOpen.value = false
+  showToast('已推迟：期间不算逾期')
+}
+
+function clearDelay() {
+  if (!todo.value) return
+  store.updateTodo(todo.value.id, { snoozeUntil: null })
+  delayOpen.value = false
+  showToast('已取消推迟')
+}
 
 function duplicateTask() {
   if (!todo.value) return
@@ -176,6 +223,30 @@ async function removeSub(sub) {
 .status-chip.danger {
   background: color-mix(in srgb, var(--danger) 12%, transparent);
   color: var(--danger);
+}
+
+.status-chip.warn {
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  color: var(--warn);
+}
+
+.delay-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.delay-opt {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 13px;
+  color: var(--text);
+}
+
+.delay-opt:active {
+  transform: scale(0.97);
 }
 
 .pri-badge {

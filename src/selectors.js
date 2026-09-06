@@ -4,6 +4,8 @@ import { DAY_MS, startOfDayTs, endOfDayTs, isSameDayTs, fmtDate } from './utils/
 
 export function todoOverdue(t, nowTs = Date.now()) {
   if (t.completed) return false
+  // 推迟（宽限）期内不算逾期：到 snoozeUntil 仍未完成则恢复逾期判定
+  if (t.snoozeUntil != null && nowTs < t.snoozeUntil) return false
   switch (t.timeType) {
     case 'date':
       return t.startAt != null && endOfDayTs(t.startAt) < nowTs
