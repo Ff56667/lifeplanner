@@ -55,7 +55,8 @@ describe('首页摘要', () => {
     const todo = store.state.todos.find((x) => x.id === sub.id)
     expect(todo.completed).toBe(true)
     expect(todo.completedAt).not.toBeNull()
-    expect(subRow.find('.h-row-title').classes()).toContain('done')
+    // 完成后该行从今日计划中消失
+    expect(w.findAll('.h-row').find((r) => r.text().includes('钉在首页的子任务'))).toBeUndefined()
     w.unmount()
   })
 
@@ -81,7 +82,8 @@ describe('首页摘要', () => {
     await w.find('.h-row .check').trigger('click')
     await nextTick()
     expect(store.state.todos.find((x) => x.id === t.id).completed).toBe(true)
-    expect(w.find('.h-row-title.done').text()).toContain('完成它')
+    // 完成后行直接消失
+    expect(w.findAll('.h-row').find((r) => r.text().includes('完成它'))).toBeUndefined()
     w.unmount()
   })
 
