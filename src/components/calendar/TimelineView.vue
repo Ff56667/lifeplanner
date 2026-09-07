@@ -16,7 +16,7 @@
         <div class="day-head">{{ headLabel(day) }}</div>
         <div class="all-day-area">
           <button
-            v-for="it in allDayItems(day)"
+            v-for="it in allDayTodoItems(day)"
             :key="it.id"
             type="button"
             class="all-day-item"
@@ -25,6 +25,16 @@
             @click="$emit('item-click', it.todo)"
           >
             {{ itemTitle(it) }}
+          </button>
+          <button
+            v-for="bp in allDayBlueprintItems(day)"
+            :key="'bp' + bp.id"
+            type="button"
+            class="all-day-item bp-item"
+            @click="$emit('item-click', { type: 'blueprint', bp })"
+          >
+            <i class="bp-dot" />
+            {{ bp.title }}
           </button>
         </div>
         <div
@@ -100,6 +110,14 @@ function headLabel(day) {
 
 function allDayItems(day) {
   return items.value.filter((it) => it.kind === 'allDay' && it.ts === day)
+}
+
+function allDayTodoItems(day) {
+  return allDayItems(day).filter((it) => it.ref !== 'blueprint')
+}
+
+function allDayBlueprintItems(day) {
+  return allDayItems(day).filter((it) => it.ref === 'blueprint').map((it) => it.blueprint)
 }
 
 function timedItems(day) {
@@ -233,6 +251,23 @@ function itemBg(todo) {
 
 .all-day-item.tag-colored {
   color: #fff;
+}
+
+.all-day-item.bp-item {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--accent-deep);
+  border: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.bp-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
 }
 
 .body {

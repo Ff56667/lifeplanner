@@ -32,6 +32,7 @@
         @saved="form.open = false"
       />
     </BaseModal>
+    <BlueprintDrawer :open="bpDrawerOpen" :bp-id="bpId" @close="bpDrawerOpen = false" />
   </div>
 </template>
 
@@ -53,6 +54,7 @@ import SegControl from '../components/ui/SegControl.vue'
 import BaseModal from '../components/ui/BaseModal.vue'
 import TimelineView from '../components/calendar/TimelineView.vue'
 import MonthView from '../components/calendar/MonthView.vue'
+import BlueprintDrawer from '../components/blueprint/BlueprintDrawer.vue'
 import TodoFormModal from '../components/todo/TodoFormModal.vue'
 
 const view = ref('day')
@@ -65,6 +67,8 @@ const viewOptions = [
 ]
 
 const form = ref({ open: false, todo: null, preset: null })
+const bpDrawerOpen = ref(false)
+const bpId = ref(null)
 
 const anchorDay = computed(() => startOfDayTs(anchor.value))
 
@@ -107,8 +111,13 @@ function openDayCreate(dayTs) {
   openCreate(dayTs + 9 * 3600000)
 }
 
-function openEdit(todo) {
-  form.value = { open: true, todo, preset: null }
+function openEdit(item) {
+  if (item && item.type === 'blueprint') {
+    bpId.value = item.bp.id
+    bpDrawerOpen.value = true
+    return
+  }
+  form.value = { open: true, todo: item, preset: null }
 }
 </script>
 

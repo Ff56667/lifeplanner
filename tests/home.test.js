@@ -106,8 +106,8 @@ describe('首页摘要', () => {
       expect(store.state.settings.homeOrder[0]).toBe('todayTodos')
       window.dispatchEvent(new MouseEvent('pointerup'))
       await nextTick()
-      // 板块顺序已重排：原第 1 块被移到后面，且持久化到 settings
-      expect(store.state.settings.homeOrder[0]).toBe('projects')
+      // 板块顺序已重排：今日计划被移到蓝图之后，且持久化到 settings
+      expect(store.state.settings.homeOrder[0]).toBe('blueprints')
       expect(w.findAll('.h-card')[0].attributes('style')).toContain('order: 2')
       w.unmount()
     } finally {

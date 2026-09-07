@@ -31,6 +31,12 @@
           <dt>标签</dt>
           <dd><TagChips :tag-ids="todo.tagIds" /></dd>
         </div>
+        <div v-if="bpChips.length" class="meta-row">
+          <dt>未来蓝图</dt>
+          <dd class="row gap4 wrap">
+            <button v-for="b in bpChips" :key="b.id" type="button" class="bp-chip" @click="goBlueprints">{{ b.title }}</button>
+          </dd>
+        </div>
         <div v-if="note" class="meta-row">
           <dt>备注</dt>
           <dd class="note-text">{{ note }}</dd>
@@ -69,6 +75,9 @@
         <button v-if="canDelay" type="button" class="btn btn-outline btn-sm" @click="delayOpen = true">
           <Icon name="clock" :size="14" /> {{ delayActive ? '调整推迟' : '推迟（不算逾期）' }}
         </button>
+        <button v-if="hasBlueprints" type="button" class="btn btn-outline btn-sm" @click="linkBpOpen = true">
+          <Icon name="flag" :size="13" /> 关联蓝图
+        </button>
         <button type="button" class="btn btn-outline btn-sm" @click="duplicateTask">
           <Icon name="layers" :size="14" /> 创建副本
         </button>
@@ -82,6 +91,7 @@
           <Icon name="trash" :size="14" /> 删除
         </button>
       </div>
+      <BlueprintLinkModal :open="linkBpOpen" mode="todo" target-type="todo" :target-id="todo.id" @close="linkBpOpen = false" />
       <BaseModal :open="delayOpen" title="推迟任务" @close="delayOpen = false">
         <p class="muted" style="margin-bottom: 12px">推迟期间该任务不算逾期，到推迟时刻仍未完成则恢复逾期判定。</p>
         <div class="delay-grid">
@@ -101,6 +111,7 @@
 
 <script setup>
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { store } from '../../store.js'
 import { todoChildren, todoOverdue, subtreeStats } from '../../selectors.js'
 import { todoTimeText, recurText } from '../../format.js'
@@ -110,6 +121,7 @@ import Drawer from '../ui/Drawer.vue'
 import Icon from '../ui/Icon.vue'
 import TagChips from '../ui/TagChips.vue'
 import BaseModal from '../ui/BaseModal.vue'
+import BlueprintLinkModal from '../blueprint/BlueprintLinkModal.vue'
 
 const props = defineProps({
   todoId: { type: String, default: null },
@@ -117,6 +129,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['close', 'edit', 'focus', 'add-sub'])
+const router = useRouter()
 
 const todo = computed(() => store.state.todos.find((t) => t.id === props.todoId) || null)
 const parentTodo = computed(() => (todo.value && todo.value.parentId ? store.state.todos.find((t) => t.id === todo.value.parentId) || null : null))
@@ -139,7 +152,17 @@ const statusText = computed(() => (todo.value ? (todo.value.completed ? '已完�
 const statusClass = computed(() => (todo.value && todo.value.completed ? 'done' : 'open'))
 const priorityLabelText = computed(() => ({ high: '高优先级', medium: '中优先级', low: '低优先级' }[todo.value && todo.value.priority] || ''))
 
+const bpChips = computed(() => {
+  const ids = (todo.value && (todo.value.blueprintIds || [])) || []
+  return store.state.blueprints.filter((b) => ids.includes(b.id))
+})
+const hasBlueprints = computed(() => store.state.blueprints.length > 0)
+const linkBpOpen = ref(false)
 const delayOpen = ref(false)
+function goBlueprints() {
+  emit('close')
+  router.push('/blueprints')
+}
 const delayActive = computed(() => todo.value && todo.value.snoozeUntil != null && !todo.value.completed && Date.now() < todo.value.snoozeUntil)
 const snoozeText = computed(() => (todo.value && todo.value.snoozeUntil ? fmtDateTime(todo.value.snoozeUntil) : ''))
 const canDelay = computed(() => todo.value && todo.value.timeType !== 'none' && (isOverdue.value || delayActive.value))
@@ -228,6 +251,15 @@ async function removeSub(sub) {
 .status-chip.warn {
   background: color-mix(in srgb, var(--warn) 14%, transparent);
   color: var(--warn);
+}
+
+.bp-chip {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  color: var(--accent-deep);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
 }
 
 .delay-grid {

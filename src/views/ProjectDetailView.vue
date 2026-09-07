@@ -32,6 +32,10 @@
         <span v-if="project.totalWorkload > 0 && project.progressMode !== 'hours'" class="muted">总工作量 {{ project.totalWorkload }}{{ project.workloadUnit }}</span>
         <span v-if="project.deadline" class="due-text" :class="{ late: isOverdue }">{{ deadlineText(project.deadline) }}</span>
         <TagChips :tag-ids="project.tagIds" />
+        <button v-if="bpChips.length" type="button" class="bp-chip" @click="router.push('/blueprints')">
+          <Icon name="flag" :size="11" /> 蓝图 · {{ bpChips.map((b) => b.title).join(' / ') }}
+        </button>
+        <button v-if="hasBlueprints" type="button" class="btn btn-outline btn-sm" @click="linkBpOpen = true">关联蓝图</button>
       </div>
 
       <div class="row gap8 progress-row">
@@ -143,6 +147,7 @@
     </BaseModal>
 
     <TaskDrawer :open="taskDrawerId != null" :todo-id="taskDrawerId" @close="taskDrawerId = null" @edit="openEditTask" @focus="startFocus" @add-sub="openAddSub" />
+    <BlueprintLinkModal :open="linkBpOpen" mode="project" target-type="project" :target-id="route.params.id" @close="linkBpOpen = false" />
   </div>
 
   <EmptyState v-else icon="briefcase" text="项目不存在或已删除" hint="返回项目列表看看">
@@ -172,6 +177,7 @@ import ProgressBar from '../components/ui/ProgressBar.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
 import BaseModal from '../components/ui/BaseModal.vue'
 import TagChips from '../components/ui/TagChips.vue'
+import BlueprintLinkModal from '../components/blueprint/BlueprintLinkModal.vue'
 import ProjectFormModal from '../components/project/ProjectFormModal.vue'
 import TodoFormModal from '../components/todo/TodoFormModal.vue'
 import TaskDrawer from '../components/todo/TaskDrawer.vue'
@@ -180,6 +186,13 @@ const route = useRoute()
 const router = useRouter()
 
 const project = computed(() => projectById(store.state, route.params.id))
+const bpChips = computed(() => {
+  if (!project.value) return []
+  const ids = project.value.blueprintIds || []
+  return store.state.blueprints.filter((b) => ids.includes(b.id))
+})
+const hasBlueprints = computed(() => store.state.blueprints.length > 0)
+const linkBpOpen = ref(false)
 const stats = computed(() => (project.value ? projectStats(store.state, project.value.id) : { done: 0, total: 0, pct: 0, allDone: false }))
 const progressText = computed(() => (project.value ? projectProgressText(store.state, project.value.id) : ''))
 const isOverdue = computed(() => (project.value ? projectOverdue(project.value, Date.now()) : false))
@@ -281,6 +294,17 @@ async function doDelete() {
 </script>
 
 <style scoped>
+.bp-chip {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  color: var(--accent-deep);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
 .detail-view {
   display: flex;
   flex-direction: column;

@@ -51,6 +51,30 @@
         <p v-else class="muted empty-tip">今天没有待办，享受轻松的一天。</p>
       </section>
 
+      <!-- 未来蓝图：进行中 + 临近期望 -->
+      <section v-if="homeBlueprints.length" class="card h-card" :style="cardStyle('blueprints')">
+        <div class="h-head">
+          <div class="row gap4 head-left">
+            <button type="button" class="drag-handle" aria-label="拖动调整顺序" @pointerdown.stop="dragStart('blueprints', $event)">
+              <Icon name="grip" :size="14" />
+            </button>
+            <h2 class="h-title"><Icon name="flag" :size="15" /> 未来蓝图 <span v-if="bpSoonCount" class="soon-badge">近 {{ bpSoonCount }} 个临期</span></h2>
+          </div>
+          <button type="button" class="more-btn muted" @click="router.push('/blueprints')">全部 ›</button>
+        </div>
+        <div class="h-list">
+          <button v-for="b in homeBlueprints" :key="b.id" type="button" class="h-row bp-home-row" @click="openBlueprint(b.id)">
+            <i class="bp-dot" :style="{ background: bpDimColor(b) }" />
+            <span class="h-row-title">{{ b.title }}</span>
+            <span v-if="b.goalDateTs" class="time-mini muted">
+              {{ b.goalDateTs >= Date.now() ? '剩 ' + daysLeft(b.goalDateTs) + ' 天' : '超期望 ' + daysLeft(b.goalDateTs) + ' 天' }}
+            </span>
+            <span v-else-if="b.goalText" class="time-mini muted">{{ b.goalText }}</span>
+            <span class="st-pill" :class="b.status">{{ bpStatusLabel(b.status) }}</span>
+          </button>
+        </div>
+      </section>
+
       <!-- 项目进度 -->
       <section v-if="showProjectsOnHome" class="card h-card" :style="cardStyle('projects')">
         <div class="h-head">
@@ -183,6 +207,7 @@
     </div>
 
     <CheckinRecordModal :open="recordOpen" :checkin-id="recordCheckinId" @close="recordOpen = false" @recorded="onRecorded" />
+    <BlueprintDrawer :open="bpDrawerOpen" :bp-id="bpActiveId" @close="bpDrawerOpen = false" />
   </div>
 </template>
 
@@ -202,6 +227,7 @@ import {
   dueSoonItems,
   reviewsFor,
 } from '../selectors.js'
+import { BLUEPRINT_STATUS, dimColor } from '../blueprintMeta.js'
 import { startOfDayTs, startOfWeekTs, fmtTime, DAY_MS } from '../utils/date.js'
 import { fmtFullDate, todoTimeText, fmtFocusMinute, deadlineText } from '../format.js'
 import Icon from '../components/ui/Icon.vue'
@@ -209,6 +235,7 @@ import SegControl from '../components/ui/SegControl.vue'
 import ProgressBar from '../components/ui/ProgressBar.vue'
 import TagChips from '../components/ui/TagChips.vue'
 import CheckinRecordModal from '../components/checkin/CheckinRecordModal.vue'
+import BlueprintDrawer from '../components/blueprint/BlueprintDrawer.vue'
 import { showToast, randomMotivation, fireConfetti } from '../ui.js'
 
 const router = useRouter()
@@ -220,7 +247,7 @@ const timer = setInterval(() => {
   nowTs.value = Date.now()
 }, 60000)
 
-const DEFAULT_CARD_ORDER = ['todayTodos', 'projects', 'focus', 'checkins', 'dueSoon', 'reviews']
+const DEFAULT_CARD_ORDER = ['todayTodos', 'blueprints', 'projects', 'focus', 'checkins', 'dueSoon', 'reviews']
 const homeGridRef = ref(null)
 const cardOrder = ref([...DEFAULT_CARD_ORDER])
 
@@ -425,6 +452,31 @@ function onRecorded() {
 
 const dueSoon = computed(() => dueSoonItems(store.state, nowTs.value, 48 * 3600000))
 
+// 未来蓝图板块：进行中 + 期望日临期（90 天内）的蓝图
+const bpDrawerOpen = ref(false)
+const bpActiveId = ref(null)
+const BP_SOON_MS = 7 * DAY_MS
+const homeBlueprints = computed(() => {
+  const now = nowTs.value
+  const near = (b) => b.goalDateTs != null && b.goalDateTs >= now && b.goalDateTs - now <= 90 * DAY_MS
+  return store.state.blueprints
+    .filter((b) => b.status === 'doing' || (b.status === 'idea' && near(b)))
+    .slice(0, 6)
+})
+const bpSoonCount = computed(() => {
+  const now = nowTs.value
+  return store.state.blueprints.filter((b) => b.status === 'doing' && b.goalDateTs != null && b.goalDateTs - now <= BP_SOON_MS && b.goalDateTs >= now).length
+})
+const bpStatusLabel = (k) => ({ idea: '构想中', doing: '进行中', paused: '已搁置', done: '已完成' }[k] || k)
+const bpDimColor = (b) => (b.dimension ? dimColor(b.dimension, store.state.settings.blueprintDims) : '#9ca3af')
+function daysLeft(ts) {
+  return Math.max(1, Math.round((ts - nowTs.value) / DAY_MS))
+}
+function openBlueprint(id) {
+  bpActiveId.value = id
+  bpDrawerOpen.value = true
+}
+
 function gotoDue(it) {
   router.push(it.kind === 'todo' ? '/todos' : `/projects/${it.id}`)
 }
@@ -433,6 +485,50 @@ const todayReviewDone = computed(() => reviewsFor(store.state, 'day').some((r) =
 </script>
 
 <style scoped>
+.bp-home-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 9px 2px;
+}
+
+.bp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.soon-badge {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
+  padding: 1px 8px;
+  border-radius: 999px;
+  margin-left: 2px;
+}
+
+.st-pill {
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: 999px;
+  margin-left: auto;
+}
+
+.st-pill.doing {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.st-pill.idea {
+  color: var(--primary-deep);
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+}
 .home {
   display: flex;
   flex-direction: column;

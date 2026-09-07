@@ -65,6 +65,20 @@
     </section>
 
     <section class="card s-card">
+      <h2 class="s-title"><Icon name="flag" :size="16" /> 未来蓝图</h2>
+      <div class="row-between opt-row">
+        <div class="opt-text">
+          <span class="opt-name">日历中提示带时间的蓝图</span>
+          <p class="muted opt-desc">默认关闭：蓝图不做待办，不会出现在日历。开启后日历仅在期望达成日以虚线样式提示展示（不含已搁置 / 已完成）。</p>
+        </div>
+        <Switch
+          :model-value="!!store.state.settings.showBlueprintsOnCalendar"
+          @update:model-value="store.setSetting('showBlueprintsOnCalendar', $event)"
+        />
+      </div>
+    </section>
+
+    <section class="card s-card">
       <h2 class="s-title"><Icon name="layers" :size="16" /> 数据备份</h2>
       <p class="muted desc">
         所有数据只保存在本机浏览器中。清理浏览器数据或更换设备可能丢失，建议定期导出备份。
@@ -87,7 +101,7 @@
     <section class="card s-card">
       <h2 class="s-title"><Icon name="checkCircle" :size="16" /> 关于</h2>
       <p class="muted desc">
-        Ultimate Life System v2.1.15 · 本地任务与项目管理<br />
+        Ultimate Life System v2.2.0 · 本地任务与项目管理<br />
         数据存放于本机 IndexedDB，无需账号，离线可用。
       </p>
     </section>

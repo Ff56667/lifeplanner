@@ -18,8 +18,10 @@ export function defaultState() {
       pomodoroBreakMin: 5,
       dailyFocusGoalMin: 120,
       navOrder: ['home', 'todos', 'projects', 'calendar', 'checkins'],
-      homeOrder: ['todayTodos', 'projects', 'focus', 'checkins', 'dueSoon', 'reviews'],
+      homeOrder: ['todayTodos', 'blueprints', 'projects', 'focus', 'checkins', 'dueSoon', 'reviews'],
       showProjectsOnHome: true,
+      showBlueprintsOnCalendar: false,
+      blueprintDims: [],
     },
     tags: [],
     todos: [],
@@ -29,6 +31,7 @@ export function defaultState() {
     checkinRecords: [],
     sessions: [],
     reviews: [],
+    blueprints: [],
   }
 }
 
@@ -37,7 +40,8 @@ const PROJECT_PATCH_KEYS = ['name', 'type', 'desc', 'totalWorkload', 'workloadUn
 const CHECKIN_PATCH_KEYS = ['name', 'unit', 'dailyTargetCount', 'fixedDurationMin', 'startDate', 'endDate', 'rule', 'countUnlimited']
 const REVIEW_PATCH_KEYS = ['type', 'periodDate', 'fields']
 const TAG_PATCH_KEYS = ['name', 'color']
-const SETTINGS_KEYS = ['theme', 'mode', 'style', 'pomodoroFocusMin', 'pomodoroBreakMin', 'dailyFocusGoalMin', 'navOrder', 'homeOrder', 'showProjectsOnHome']
+const SETTINGS_KEYS = ['theme', 'mode', 'style', 'pomodoroFocusMin', 'pomodoroBreakMin', 'dailyFocusGoalMin', 'navOrder', 'homeOrder', 'showProjectsOnHome', 'showBlueprintsOnCalendar', 'blueprintDims']
+const BLUEPRINT_PATCH_KEYS = ['title', 'goalDateTs', 'goalText', 'dimension', 'desc', 'status', 'notes']
 
 function patch(obj, patchObj, keys) {
   for (const k of keys) {
@@ -50,7 +54,7 @@ export function normalizeData(raw) {
   const out = { ...def }
   if (raw && typeof raw === 'object') {
     if (typeof raw.version === 'number') out.version = raw.version
-    for (const arr of ['tags', 'todos', 'projects', 'projectSubTasks', 'checkins', 'checkinRecords', 'sessions', 'reviews']) {
+    for (const arr of ['tags', 'todos', 'projects', 'projectSubTasks', 'checkins', 'checkinRecords', 'sessions', 'reviews', 'blueprints']) {
       if (Array.isArray(raw[arr])) out[arr] = raw[arr]
     }
     if (raw.settings && typeof raw.settings === 'object') {
@@ -575,6 +579,105 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     if (focusState.phase === 'break') focusState.phase = 'idle'
   }
 
+  // ---------- 未来蓝图 ----------
+  // 双向引用重建：蓝图的 related 与 todo/project 的 blueprintIds 保持一致
+  function rebuildBlueprintRefs() {
+    for (const t of state.todos) {
+      if (Array.isArray(t.blueprintIds)) t.blueprintIds = []
+    }
+    for (const p of state.projects) {
+      if (Array.isArray(p.blueprintIds)) p.blueprintIds = []
+    }
+    for (const b of state.blueprints) {
+      for (const r of b.related || []) {
+        const pool = r.type === 'project' ? state.projects : state.todos
+        const obj = pool.find((x) => x.id === r.id)
+        if (obj) {
+          if (!Array.isArray(obj.blueprintIds)) obj.blueprintIds = []
+          if (!obj.blueprintIds.includes(b.id)) obj.blueprintIds.push(b.id)
+        }
+      }
+    }
+  }
+
+  function addBlueprint({ title, goalDateTs = null, goalText = '', dimension = '', desc = '', status = 'idea', notes = '' } = {}) {
+    const b = {
+      id: uid(),
+      title,
+      goalDateTs,
+      goalText: goalText || '',
+      dimension: dimension || '',
+      desc: desc || '',
+      status: status || 'idea',
+      notes: notes || '',
+      related: [],
+      createdAt: now(),
+    }
+    state.blueprints.push(b)
+    scheduleSave()
+    return b
+  }
+
+  function updateBlueprint(id, p) {
+    const b = state.blueprints.find((x) => x.id === id)
+    if (!b) return null
+    patch(b, p, BLUEPRINT_PATCH_KEYS)
+    scheduleSave()
+    return b
+  }
+
+  function deleteBlueprint(id) {
+    state.blueprints = state.blueprints.filter((b) => b.id !== id)
+    rebuildBlueprintRefs()
+    scheduleSave()
+  }
+
+  // 设置关联（全量替换 + 双向同步）；同一条目可被多个蓝图引用
+  function syncRelated(blueprintId, related) {
+    const b = state.blueprints.find((x) => x.id === blueprintId)
+    if (!b) return
+    b.related = (related || []).map((r) => ({ type: r.type, id: r.id }))
+    rebuildBlueprintRefs()
+    scheduleSave()
+  }
+
+  function addBlueprintDimension(name) {
+    const dims = state.settings.blueprintDims || []
+    if (!name.trim()) return null
+    if (dims.some((d) => d.name === name.trim())) return null
+    const d = { id: uid(), name: name.trim() }
+    state.settings.blueprintDims = [...dims, d]
+    scheduleSave()
+    return d
+  }
+
+  function removeBlueprintDimension(dimId) {
+    const affected = state.blueprints.filter((b) => b.dimension === dimId)
+    for (const b of affected) b.dimension = ''
+    state.settings.blueprintDims = (state.settings.blueprintDims || []).filter((d) => d.id !== dimId)
+    scheduleSave()
+  }
+
+  function breakdownProject(bpId) {
+    const b = state.blueprints.find((x) => x.id === bpId)
+    if (!b) return null
+    const p = addProject({ name: b.title || '未命名蓝图', desc: b.desc || '', type: '目标' })
+    b.related = [...(b.related || []), { type: 'project', id: p.id }]
+    rebuildBlueprintRefs()
+    scheduleSave()
+    return p
+  }
+
+  function breakdownTodo(bpId) {
+    const b = state.blueprints.find((x) => x.id === bpId)
+    if (!b) return null
+    const t = addTodo({ title: b.title || '未命名蓝图', note: b.desc || '', timeType: 'none' })
+    b.related = [...(b.related || []), { type: 'todo', id: t.id }]
+    rebuildBlueprintRefs()
+    scheduleSave()
+    return t
+  }
+
   // ---------- 复盘 ----------
   function addReview({ type = 'day', periodDate = null, fields = {} } = {}) {
     const r = {
@@ -725,6 +828,14 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     addReview,
     updateReview,
     deleteReview,
+    addBlueprint,
+    updateBlueprint,
+    deleteBlueprint,
+    syncRelated,
+    addBlueprintDimension,
+    removeBlueprintDimension,
+    breakdownProject,
+    breakdownTodo,
     setSetting,
     init,
     reload,

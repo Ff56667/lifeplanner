@@ -400,6 +400,13 @@ export function calendarItems(state, startTs, endTsExclusive) {
       items.push({ kind: 'session', id: se.id, ts: se.startAt, endTs: se.endAt || se.startAt, ref: 'session', session: se })
     }
   }
+  // 未来蓝图：默认不在日历显示；开关开启后仅做提示展示（非待办）
+  if (state.settings.showBlueprintsOnCalendar) {
+    for (const b of state.blueprints) {
+      if (b.goalDateTs == null || b.status === 'paused' || b.status === 'done') continue
+      items.push({ kind: 'allDay', ref: 'blueprint', id: b.id, ts: startOfDayTs(b.goalDateTs), blueprint: b })
+    }
+  }
   // 附带项目名，便于日历上展示归属
   for (const it of items) {
     if (it.todo && it.todo.projectId) {

@@ -25,6 +25,16 @@
             <i class="dot" />
             <span class="txt">{{ itemTitle(it) }}</span>
           </button>
+          <button
+            v-for="bp in dayBlueprints(day)"
+            :key="'bp' + bp.id"
+            type="button"
+            class="cell-item blueprint"
+            @click.stop="$emit('item-click', { type: 'blueprint', bp })"
+          >
+            <Icon name="flag" :size="9" />
+            <span class="txt">{{ bp.title }}</span>
+          </button>
           <div v-if="sessionText(day)" class="cell-item focus-text">
             <Icon name="clock" :size="10" />
             <span>{{ sessionText(day) }}</span>
@@ -71,6 +81,10 @@ function dayTodos(day) {
     if (it.kind === 'point') return it.ts >= day && it.ts < day + DAY_MS
     return it.ts < day + DAY_MS && it.endTs > day
   })
+}
+
+function dayBlueprints(day) {
+  return items.value.filter((it) => it.ref === 'blueprint' && it.ts === day).map((it) => it.blueprint)
 }
 
 function sessionText(day) {
@@ -202,6 +216,14 @@ function itemBg(todo) {
 
 .cell-item.todo.tag-colored .dot {
   background: rgba(255, 255, 255, 0.9);
+}
+
+.cell-item.blueprint {
+  border: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent);
+  color: var(--accent-deep);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  padding: 1px 4px;
+  font-style: normal;
 }
 
 .cell-item.focus-text {
