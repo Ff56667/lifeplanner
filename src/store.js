@@ -753,24 +753,27 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     return JSON.parse(JSON.stringify({ ...state, version: 1 }))
   }
 
+  const DATA_ARRS = ['tags', 'todos', 'projects', 'projectSubTasks', 'checkins', 'checkinRecords', 'sessions', 'reviews', 'blueprints']
+
   function assertValidData(d) {
     if (!d || typeof d !== 'object') throw new Error('文件内容不是有效的数据对象')
-    const arrs = ['tags', 'todos', 'projects', 'projectSubTasks', 'checkins', 'checkinRecords', 'sessions', 'reviews']
-    for (const k of arrs) {
-      if (!Array.isArray(d[k])) throw new Error('备份文件结构不完整（缺少 ' + k + '）')
-    }
+    if (!Array.isArray(d.todos)) throw new Error('备份文件中没有找到任务数据（todos）')
   }
 
   async function importData(raw) {
     assertValidData(raw)
+    // 宽容导入：缺失的数据块置为空并记录提示，其余数据照常恢复
+    const missing = DATA_ARRS.filter((k) => !Array.isArray(raw[k]))
     const d = normalizeData(raw)
     await dbImpl.backupCurrent()
     Object.assign(state, d)
     if (migrateLegacySubTasks()) {
       /* 迁移旧备份中的项目子任务为普通待办 */
     }
+    rebuildBlueprintRefs()
     applyThemeAll()
     await persistNow()
+    return missing
   }
 
   async function clearAll() {

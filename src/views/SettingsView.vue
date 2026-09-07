@@ -101,7 +101,7 @@
     <section class="card s-card">
       <h2 class="s-title"><Icon name="checkCircle" :size="16" /> 关于</h2>
       <p class="muted desc">
-        Ultimate Life System v2.2.5 · 本地任务与项目管理<br />
+        Ultimate Life System v2.2.6 · 本地任务与项目管理<br />
         数据存放于本机 IndexedDB，无需账号，离线可用。
       </p>
     </section>
@@ -185,11 +185,15 @@ async function doImport(e) {
   try {
     const text = await readFileAsText(file)
     const data = JSON.parse(text)
-    await store.importData(data)
+    const missing = await store.importData(data)
     focusMin.value = store.state.settings.pomodoroFocusMin
     breakMin.value = store.state.settings.pomodoroBreakMin
     goalMin.value = store.state.settings.dailyFocusGoalMin
-    showToast('导入成功')
+    if (missing && missing.length) {
+      showToast(`导入完成，但缺少数据块：${missing.join('、')}（已置空）`)
+    } else {
+      showToast('导入成功')
+    }
   } catch (err) {
     showToast('导入失败：' + (err && err.message ? err.message : '文件格式不正确'), 'err')
   }

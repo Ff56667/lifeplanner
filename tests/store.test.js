@@ -421,6 +421,18 @@ describe('设置与持久化', () => {
     expect(backup.todos[0].title).toBe('旧数据')
   })
 
+  it('importData 宽容缺失块：缺 tags/blueprints 仍导入其余数据', async () => {
+    const { store } = makeStore()
+    store.addTodo({ title: '保留的任务' })
+    const raw = store.exportData()
+    delete raw.tags
+    delete raw.blueprints
+    const missing = await store.importData(raw)
+    expect(missing).toEqual(expect.arrayContaining(['tags', 'blueprints']))
+    expect(store.state.todos.some((x) => x.title === '保留的任务')).toBe(true)
+    expect(store.state.tags).toEqual([])
+  })
+
   it('importData 拒绝结构不完整数据', async () => {
     const { store } = makeStore()
     await expect(store.importData({ todos: 'xx' })).rejects.toThrow()
