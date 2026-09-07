@@ -117,24 +117,49 @@
           </button>
         </div>
         <textarea ref="exportTa" class="export-ta" readonly rows="6" :value="exportText" @click="selectAllText" placeholder="点「复制全部数据」即可带走 JSON…" />
+        <template v-if="chunks.length > 1">
+          <p class="muted desc">当前数据较大（{{ exportText.length }} 字符）。部分内置浏览器粘贴会截断，请改用<b>分片复制</b>：逐段复制下面每一段，再到目标设备「粘贴导入」里逐段添加：</p>
+          <div class="chunk-row" v-for="(ch, i) in chunks" :key="i">
+            <span class="muted mini">第 {{ i + 1 }}/{{ chunks.length }} 段（{{ ch.length }} 字符）</span>
+            <button type="button" class="btn btn-outline btn-sm" @click="copyChunk(ch)">复制本段</button>
+          </div>
+        </template>
+        <template v-else>
+          <p class="muted desc">数据较小，直接点上方「复制全部数据」即可。</p>
+        </template>
       </div>
     </BaseModal>
 
     <section class="card s-card">
       <h2 class="s-title"><Icon name="checkCircle" :size="16" /> 关于</h2>
       <p class="muted desc">
-        Ultimate Life System v2.2.9 · 本地任务与项目管理<br />
+        Ultimate Life System v2.2.10 · 本地任务与项目管理<br />
         数据存放于本机 IndexedDB，无需账号，离线可用。
       </p>
     </section>
 
     <BaseModal :open="pasteOpen" title="粘贴导入备份" @close="pasteOpen = false">
       <div class="export-box">
-        <p class="muted desc">把「复制全部数据」得到的 JSON 粘贴到下面，即可导入恢复（缺失的数据块会自动置空）。</p>
-        <textarea v-model="pasteText" class="export-ta" rows="8" placeholder='粘贴 JSON 数据…（以 { 开头，以 } 结尾）' />
+        <p class="muted desc">
+          把「复制全部数据」得到的 JSON 粘贴到下面点「加入」，即可导入恢复（缺失的数据块会自动置空）。
+          若粘贴被截断，请在来源设备用<b>分片复制</b>，把每一段依次粘贴并点「加入」，最后合并导入。
+        </p>
+        <textarea v-model="pasteBuf" class="export-ta" rows="6" :placeholder="addHint" />
+        <div class="row gap8">
+          <button type="button" class="btn btn-outline btn-sm" @click="appendPasteChunk">加入此段</button>
+          <span class="muted mini">已加入 {{ pasteRows.length }} 段 · {{ totalPasteChars }} 字符</span>
+        </div>
+        <div v-if="pasteRows.length" class="chunk-list">
+          <div v-for="(row, i) in pasteRows" :key="i" class="chunk-row">
+            <span class="muted mini">第 {{ i + 1 }} 段（{{ row.length }} 字符）</span>
+            <button type="button" class="mini del" title="移除" @click="pasteRows.splice(i, 1)">
+              <Icon name="x" :size="12" />
+            </button>
+          </div>
+        </div>
         <div class="row gap8" style="justify-content: flex-end">
           <button type="button" class="btn btn-outline btn-sm" @click="pasteOpen = false">取消</button>
-          <button type="button" class="btn btn-primary btn-sm" :disabled="!pasteText.trim()" @click="doPasteImport">导入</button>
+          <button type="button" class="btn btn-primary btn-sm" :disabled="!pasteRows.length" @click="doPasteImport">合并并导入</button>
         </div>
       </div>
     </BaseModal>
@@ -234,15 +259,48 @@ async function shareExport() {
 }
 
 const pasteOpen = ref(false)
-const pasteText = ref('')
+const pasteBuf = ref('')
+const pasteRows = ref([])
+const CHUNK_LEN = 3000
+
+const chunks = computed(() => {
+  if (!exportText.value) return []
+  const out = []
+  for (let i = 0; i < exportText.value.length; i += CHUNK_LEN) out.push(exportText.value.slice(i, i + CHUNK_LEN))
+  return out
+})
+const addHint = computed(() => (pasteRows.value.length ? `粘贴第 ${pasteRows.value.length + 1} 段内容…` : '粘贴 JSON 第 1 段 / 完整内容…'))
+const totalPasteChars = computed(() => pasteRows.value.reduce((a, r) => a + r.length, 0))
+
+async function copyChunk(ch) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(ch)
+      showToast('已复制本段，去目标设备粘贴')
+    } else {
+      if (exportTa.value) exportTa.value.select()
+      showToast('请在文本框中手动选择复制本段')
+    }
+  } catch (err) {
+    showToast('复制失败，请长按文本框手动复制', 'err')
+  }
+}
 
 function openPasteImport() {
-  pasteText.value = ''
+  pasteBuf.value = ''
+  pasteRows.value = []
   pasteOpen.value = true
 }
 
+function appendPasteChunk() {
+  const t = pasteBuf.value.trim()
+  if (!t) return
+  pasteRows.value.push(t)
+  pasteBuf.value = ''
+}
+
 async function doPasteImport() {
-  const text = pasteText.value.trim()
+  const text = pasteRows.value.join('').trim()
   if (!text) return
   try {
     const data = JSON.parse(text)
@@ -330,6 +388,32 @@ async function doClear() {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.chunk-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+.chunk-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.mini.del {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  color: var(--muted);
+}
+
+.mini.del:hover {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
 }
 
 .export-ta {
