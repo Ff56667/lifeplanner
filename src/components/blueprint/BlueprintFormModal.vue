@@ -70,7 +70,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, watch } from 'vue'
 import BaseModal from '../ui/BaseModal.vue'
 import { store } from '../../store.js'
 import { BUILTIN_DIMS, BLUEPRINT_STATUS, STATUS_ORDER, allDims as collectDims } from '../../blueprintMeta.js'
@@ -121,9 +121,6 @@ function apply(b) {
   }
 }
 
-const editBp = computed(() => props.blueprint)
-if (editBp.value) apply(editBp.value)
-
 function reset() {
   form.title = ''
   form.desc = ''
@@ -158,6 +155,17 @@ function syncByMode() {
   }
   return null
 }
+
+// 每次打开面板时按对象装载：编辑蓝图回填，新建清空（支持对同一组件二次编辑）
+watch(
+  () => [props.open, props.blueprint],
+  () => {
+    if (!props.open) return
+    if (props.blueprint) apply(props.blueprint)
+    else reset()
+  },
+  { immediate: true }
+)
 
 function save() {
   if (!form.title.trim()) return

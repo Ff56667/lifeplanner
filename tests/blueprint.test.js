@@ -7,6 +7,7 @@ import { calendarItems } from '../src/selectors.js'
 import { startOfDayTs, DAY_MS } from '../src/utils/date.js'
 import HomeView from '../src/views/HomeView.vue'
 import BlueprintsView from '../src/views/BlueprintsView.vue'
+import BlueprintFormModal from '../src/components/blueprint/BlueprintFormModal.vue'
 
 beforeEach(() => {
   store._replace(defaultState())
@@ -134,6 +135,29 @@ describe('未来蓝图页面', () => {
     expect(w.text()).toContain('副业')
     expect(w.text()).toContain('学习成长 1')
     expect(w.text()).toContain('财务 1')
+    w.unmount()
+  })
+})
+
+describe('蓝图编辑表单', () => {
+  it('二次打开编辑已规划蓝图时表单正确回填', async () => {
+    const today = startOfDayTs(Date.now())
+    const b = store.addBlueprint({ title: '二次编辑蓝图', desc: '旧描述', goalStartTs: today + 5 * DAY_MS, goalEndTs: today + 60 * DAY_MS, status: 'doing', dimension: 'study' })
+    const w = mount(BlueprintFormModal, { props: { open: true, blueprint: b } })
+    await nextTick()
+    const titleInput = () => [...document.querySelectorAll('.modal-panel input')].find((i) => i.type !== 'date' && i.type !== 'checkbox')
+    expect(titleInput().value).toBe('二次编辑蓝图')
+    // 关闭后再打开同一蓝图（二次编辑场景）
+    await w.setProps({ open: false })
+    await nextTick()
+    await w.setProps({ open: true })
+    await nextTick()
+    expect(titleInput().value).toBe('二次编辑蓝图')
+    expect(document.querySelector('.modal-panel').textContent).toContain('study' ? '学习成长' : '')
+    // 切到新建蓝图时表单清空
+    await w.setProps({ blueprint: null })
+    await nextTick()
+    expect(titleInput().value).toBe('')
     w.unmount()
   })
 })
