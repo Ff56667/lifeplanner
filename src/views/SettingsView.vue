@@ -123,7 +123,7 @@
     <section class="card s-card">
       <h2 class="s-title"><Icon name="checkCircle" :size="16" /> 关于</h2>
       <p class="muted desc">
-        Ultimate Life System v2.2.8 · 本地任务与项目管理<br />
+        Ultimate Life System v2.2.9 · 本地任务与项目管理<br />
         数据存放于本机 IndexedDB，无需账号，离线可用。
       </p>
     </section>
@@ -257,13 +257,13 @@ async function doPasteImport() {
       showToast('导入成功')
     }
   } catch (err) {
-    showToast('导入失败：' + (err && err.message ? err.message : '不是有效的 JSON'), 'err')
+    const msg = err && err.message ? err.message : '不是有效的 JSON'
+    showToast(`导入失败：${msg}。请确认粘贴的是「复制全部数据」得到的完整 JSON（以 { 开头以 } 结尾）`, 'err')
   }
 }
 
 function doExport() {
-  exportOpen.value = false
-  exportText.value = ''
+  // 面板保留不关闭：若下载被浏览器拦截，用户可立刻改用「复制/分享」带走同一份数据
   const data = store.exportData()
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)

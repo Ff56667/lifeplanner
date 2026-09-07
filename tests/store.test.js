@@ -421,6 +421,47 @@ describe('设置与持久化', () => {
     expect(backup.todos[0].title).toBe('旧数据')
   })
 
+  it('导出→导入→再导出一致（全字段闭环）', async () => {
+    const { store: src } = makeStore()
+    // 尽量覆盖各集合与新增字段
+    src.addTag({ name: '工作', color: '#123456' })
+    const a = src.addTodo({ title: 'A', note: 'n', timeType: 'datetime', startAt: 1700000000000, tagIds: [src.state.tags[0].id], priority: 'high' })
+    src.updateTodo(a.id, { snoozeUntil: 1710000000000 })
+    const sub = src.addTodo({ title: '子', parentId: src.state.todos[0].id, timeType: 'date', startAt: 1700000000000 })
+    const p = src.addProject({ name: '项目', deadline: 1750000000000 })
+    src.addSubTask({ projectId: p.id, name: '项目任务', dueAt: 1760000000000, tagIds: [src.state.tags[0].id] })
+    const bp = src.addBlueprint({ title: '蓝图', goalStartTs: 1800000000000, goalEndTs: 1900000000000, dimension: 'study', status: 'doing', notes: '笔记' })
+    src.syncRelated(bp.id, [{ type: 'todo', id: src.state.todos[0].id }, { type: 'project', id: p.id }])
+    src.addCheckin({ name: '晨跑', dailyTargetCount: 1 })
+    src.addCheckinRecord(src.state.checkins[0].id, { count: 1, durationMin: 20 })
+    src.addSession({ mode: 'pomodoro', startAt: 1690000000000, endAt: 1690000000000 + 1500000, durationMin: 25 })
+    src.addReview({ type: 'day', fields: { summary: '还不错' } })
+    src.setSetting('showBlueprintsOnCalendar', true)
+    src.addBlueprintDimension('家庭')
+    src.state.settings.homeOrder = ['todayTodos', 'blueprints', 'projects']
+
+    const exported = src.exportData()
+    // 结构检查：所有核心数组都在
+    for (const k of ['tags', 'todos', 'projects', 'projectSubTasks', 'checkins', 'checkinRecords', 'sessions', 'reviews', 'blueprints']) {
+      expect(Array.isArray(exported[k]), k).toBe(true)
+    }
+    // 新设备导入同一份数据
+    const { store: dst } = makeStore()
+    const missing = await dst.importData(exported)
+    expect(missing).toEqual([])
+    // 再导出与源结构一致（数量与关键字段）
+    const re = dst.exportData()
+    expect(re.todos).toHaveLength(exported.todos.length)
+    expect(re.blueprints).toHaveLength(1)
+    expect(re.blueprints[0].goalEndTs).toBe(1900000000000)
+    expect(dst.state.blueprints[0].related).toContainEqual({ type: 'todo', id: dst.state.todos[0].id })
+    expect(dst.state.todos[0].blueprintIds).toContain(bp.id)
+    expect(dst.state.todos[0].snoozeUntil).toBe(1710000000000)
+    expect(dst.state.settings.blueprintDims).toHaveLength(1)
+    expect(dst.state.settings.showBlueprintsOnCalendar).toBe(true)
+    expect(dst.state.reviews).toHaveLength(1)
+  })
+
   it('importData 宽容缺失块：缺 tags/blueprints 仍导入其余数据', async () => {
     const { store } = makeStore()
     store.addTodo({ title: '保留的任务' })
