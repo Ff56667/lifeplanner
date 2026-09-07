@@ -69,20 +69,10 @@
       </EmptyState>
     </template>
 
-    <!-- 时间轴视图 -->
+    <!-- 时间轴视图：以半年为格的可拖动时间轴 -->
     <template v-else>
-      <section v-for="seg in segsWithItems" :key="seg.key" class="card tl-card">
-        <h3 class="tl-head"><span class="tl-bar" :class="seg.key" />{{ seg.label }} · {{ seg.items.length }}</h3>
-        <div class="tl-list">
-          <button v-for="b in seg.items" :key="b.id" type="button" class="tl-row" @click="openDrawer(b.id)">
-            <span class="dim-dot" :style="{ background: colorOf(b) }" />
-            <span class="tl-title">{{ b.title }}</span>
-            <span class="st-chip" :class="statusOf(b.status).cls">{{ statusOf(b.status).label }}</span>
-            <span class="muted mini">{{ dateOnly(goalEnd(b)) }}</span>
-          </button>
-        </div>
-      </section>
-      <EmptyState v-if="!filteredTimeline.length" icon="calendar" text="时间轴为空" hint="只收录设置了具体 / 估算日期的蓝图（模糊时间不占位）" />
+      <EmptyState v-if="!filteredTimeline.length" icon="calendar" text="时间轴为空" hint="只收录设置了具体 / 估算截止日期的蓝图（模糊时间不占位）" />
+      <BlueprintTimeline v-else :items="filteredTimeline" @open="openDrawer" />
     </template>
 
     <BlueprintDrawer :open="drawerOpen" :bp-id="activeId" @close="closeDrawer" @edit="openEdit" />
@@ -115,8 +105,6 @@ import {
   BUILTIN_DIMS,
   BLUEPRINT_STATUS,
   STATUS_ORDER,
-  TIMELINE_SEGS,
-  timelineSegment,
   dimLabel,
   dimColor,
   goalStart,
@@ -130,6 +118,7 @@ import EmptyState from '../components/ui/EmptyState.vue'
 import BaseModal from '../components/ui/BaseModal.vue'
 import BlueprintDrawer from '../components/blueprint/BlueprintDrawer.vue'
 import BlueprintFormModal from '../components/blueprint/BlueprintFormModal.vue'
+import BlueprintTimeline from '../components/blueprint/BlueprintTimeline.vue'
 
 const viewOptions = [
   { label: '卡片列表', value: 'cards' },
@@ -168,10 +157,6 @@ function expectedText(b) {
   if (b.goalText) parts.push(b.goalText)
   return parts.length ? `期望 ${parts.join(' · ')}` : '时间未定'
 }
-function dateOnly(ts) {
-  return fmtDate(ts)
-}
-
 const filtered = computed(() => {
   return blueprints.value.filter((b) => {
     if (dimFilter.value === '__none' && b.dimension) return false
@@ -182,15 +167,6 @@ const filtered = computed(() => {
 })
 
 const filteredTimeline = computed(() => filtered.value.filter((b) => goalEnd(b) != null))
-const segsWithItems = computed(() => {
-  const now = Date.now()
-  return TIMELINE_SEGS.map((seg) => ({
-    ...seg,
-    items: filteredTimeline.value
-      .filter((b) => timelineSegment(goalEnd(b), now) === seg.key)
-      .sort((a, b) => goalEnd(a) - goalEnd(b)),
-  })).filter((s) => s.items.length)
-})
 
 // 详情 / 表单
 const drawerOpen = ref(false)
@@ -363,61 +339,6 @@ async function removeDim(d) {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-}
-
-.tl-card {
-  padding: 14px;
-}
-
-.tl-head {
-  margin: 0 0 10px;
-  font-size: 14px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.tl-bar {
-  width: 4px;
-  height: 16px;
-  border-radius: 4px;
-}
-
-.tl-bar.short {
-  background: var(--accent);
-}
-
-.tl-bar.mid {
-  background: var(--primary);
-}
-
-.tl-bar.long {
-  background: var(--success);
-}
-
-.tl-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.tl-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 4px;
-  border-bottom: 1px dashed var(--line);
-  width: 100%;
-  text-align: left;
-}
-
-.tl-title {
-  flex: 1;
-  font-size: 14px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .dim-hint {
