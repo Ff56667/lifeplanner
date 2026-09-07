@@ -71,8 +71,8 @@
 
     <!-- 时间轴视图：以半年为格的可拖动时间轴 -->
     <template v-else>
-      <EmptyState v-if="!filteredTimeline.length" icon="calendar" text="时间轴为空" hint="只收录设置了具体 / 估算截止日期的蓝图（模糊时间不占位）" />
-      <BlueprintTimeline v-else :items="filteredTimeline" @open="openDrawer" />
+      <EmptyState v-if="!filtered.length" icon="calendar" text="时间轴为空" hint="筛选条件下没有可展示的蓝图" />
+      <BlueprintTimeline v-else :items="filtered" @open="openDrawer" />
     </template>
 
     <BlueprintDrawer :open="drawerOpen" :bp-id="activeId" @close="closeDrawer" @edit="openEdit" />
@@ -166,7 +166,6 @@ const filtered = computed(() => {
   })
 })
 
-const filteredTimeline = computed(() => filtered.value.filter((b) => goalEnd(b) != null))
 
 // 详情 / 表单
 const drawerOpen = ref(false)

@@ -1,43 +1,62 @@
 <template>
-  <div class="bp-tl card">
-    <div class="tl-toolbar row-between">
-      <div class="row gap6">
-        <button type="button" class="tl-btn" title="往更早拖动" @click="shift(-1)">
-          <Icon name="chevronLeft" :size="14" />
-        </button>
-        <button type="button" class="tl-btn" title="回到当前半年" @click="goNow">
-          <Icon name="pin" :size="13" /> 现在
-        </button>
-        <button type="button" class="tl-btn" title="往更远拖动" @click="shift(1)">
-          <Icon name="chevronRight" :size="14" />
-        </button>
+  <div class="bp-tl">
+    <div class="row gap10 tl-wrap">
+      <!-- 构想池：无期望达成时间 -->
+      <div class="pool card">
+        <h3 class="pool-head"><Icon name="flag" :size="13" /> 构想池</h3>
+        <p class="muted mini pool-hint">未设达成时间的规划</p>
+        <div class="pool-list">
+          <button v-for="b in pool" :key="b.id" type="button" class="pool-item" @click="$emit('open', b.id)">
+            <i class="dim-dot" :style="{ background: colorOf(b) }" />
+            <span class="pool-title">{{ b.title }}</span>
+            <span v-if="b.goalText" class="muted mini">{{ b.goalText }}</span>
+          </button>
+          <p v-if="!pool.length" class="muted empty-pool">暂无</p>
+        </div>
       </div>
-      <span class="muted mini">以半年为格 · 可左右拖动 / 滚轮平移</span>
-    </div>
 
-    <div ref="scrollRef" class="tl-scroll" @pointerdown="startDrag" @pointermove="onDrag" @pointerup="endDrag" @pointercancel="endDrag" @wheel.prevent="onWheel">
-      <div class="tl-track">
-        <div v-for="h in halves" :key="h.idx" class="hl-col">
-          <div class="hl-head" :class="{ now: h.idx === nowHalfIdx }">
-            <span class="yr">{{ h.year }}</span>
-            <span class="half" :class="{ now: h.idx === nowHalfIdx }">{{ h.half === 0 ? '上半年' : '下半年' }}</span>
+      <!-- 半年视窗时间轴 -->
+      <div class="view card">
+        <div class="vp-toolbar row-between">
+          <button type="button" class="vp-btn" title="上一个半年" @click="step(-1)">
+            <Icon name="chevronLeft" :size="15" />
+          </button>
+          <div class="vp-title">
+            <strong>{{ viewYear }} {{ viewHalf === 0 ? '上半年' : '下半年' }}</strong>
+            <span class="muted mini">（{{ monthsRangeLabel }}）· 左右拖动切换半年</span>
           </div>
-          <div class="hl-cell">
-            <button
-              v-for="b in h.items"
-              :key="b.id"
-              type="button"
-              class="bp-tile"
-              :class="'st-' + b.status"
-              :title="rangeText(b)"
-              @click="openTile(b)"
-            >
-              <i class="dim-dot" :style="{ background: colorOf(b) }" />
-              <span class="tile-title">{{ b.title }}</span>
-              <span class="tile-date">{{ endDateLabel(b) }}</span>
-            </button>
-            <p v-if="!h.items.length" class="hl-empty" />
+          <button type="button" class="vp-btn" title="下一个半年" @click="step(1)">
+            <Icon name="chevronRight" :size="15" />
+          </button>
+        </div>
+        <div class="vp-hint row gap6">
+          <button type="button" class="mini-btn" @click="goNow">回到当前</button>
+          <span class="muted mini">进度条跨出视窗会在相邻半年里继续显示</span>
+        </div>
+
+        <div class="vp-body" @pointerdown="startDrag" @pointermove="onDrag" @pointerup="endDrag" @pointercancel="endDrag">
+          <div class="months-grid">
+            <div v-for="m in months" :key="m.label" class="month-col">
+              <span class="m-label">{{ m.label }}</span>
+            </div>
           </div>
+          <div class="lanes" :style="{ height: Math.max(60, lanes * LANE_H) + 'px' }">
+            <div v-if="!bars.length" class="no-bar muted">该半年内没有规划截止的蓝图</div>
+            <div v-for="(bar, i) in bars" :key="bar.id" class="lane" :style="{ top: i * LANE_H + 'px' }">
+              <div
+                class="bar"
+                :class="'st-' + bar.status"
+                :style="{ left: bar.x + 'px', width: Math.max(bar.w, 26) + 'px' }"
+                :title="bar.title + '　' + bar.rangeText"
+                @click="emitOpen(bar)"
+              >
+                <i class="dim-dot" :style="{ background: bar.color }" />
+                <span class="bar-title">{{ bar.title }}</span>
+                <span class="bar-sub">{{ bar.dim }} · {{ statusOf(bar.status).label }}</span>
+              </div>
+            </div>
+          </div>
+          <div class="now-line" v-if="nowInView" :style="{ left: nowPx + 'px' }" />
         </div>
       </div>
     </div>
@@ -45,269 +64,367 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed } from 'vue'
 import { store } from '../../store.js'
-import { goalStart, goalEnd, dimColor } from '../../blueprintMeta.js'
+import { goalStart, goalEnd, dimLabel, dimColor, BLUEPRINT_STATUS } from '../../blueprintMeta.js'
 import { fmtDate } from '../../utils/date.js'
 import Icon from '../ui/Icon.vue'
 
 const props = defineProps({
-  items: { type: Array, default: () => [] },
+  items: { type: Array, default: () => [] }, // 筛选后的全部蓝图（含无达成时间）
 })
 const emit = defineEmits(['open'])
 
-const HALF_W = 150 // 每半年的列宽
-const scrollRef = ref(null)
+const MW = 92 // 月刻度列宽
+const LANE_H = 42 // 每条目行高
+const statusOf = (k) => BLUEPRINT_STATUS[k] || BLUEPRINT_STATUS.idea
 
+// —— 半年视窗锚点（连续整数：year*2 + half）
+const cursor = ref(halfIdxOf(Date.now()))
 function halfIdxOf(ts) {
   const d = new Date(ts)
   return d.getFullYear() * 2 + (d.getMonth() < 6 ? 0 : 1)
 }
-function halfStart(idx) {
-  const y = Math.floor(idx / 2)
-  return new Date(y, (idx % 2) * 6, 1).getTime()
-}
-const nowHalfIdx = halfIdxOf(Date.now())
+const viewYear = computed(() => Math.floor(cursor.value / 2))
+const viewHalf = computed(() => cursor.value % 2)
+const viewStart = computed(() => new Date(viewYear.value, viewHalf.value * 6, 1).getTime())
+const viewEnd = computed(() => new Date(viewYear.value, viewHalf.value * 6 + 6, 1).getTime())
 
-const ends = computed(() => props.items.map((b) => goalEnd(b)).filter((t) => t != null))
-const halves = computed(() => {
-  let min = nowHalfIdx - 1
-  let max = nowHalfIdx + 1
-  for (const ts of ends.value) {
-    const i = halfIdxOf(ts)
-    if (i < min) min = i
-    if (i > max) max = i
-  }
+const months = computed(() => {
   const out = []
-  for (let i = min; i <= max; i++) {
-    const y = Math.floor(i / 2)
-    out.push({
-      idx: i,
-      year: y,
-      half: i % 2,
-      items: props.items
-        .filter((b) => {
-          const e = goalEnd(b)
-          return e != null && halfIdxOf(e) === i
-        })
-        .sort((a, b) => goalEnd(a) - goalEnd(b)),
-    })
+  for (let i = 0; i < 6; i++) {
+    const d = new Date(viewYear.value, viewHalf.value * 6 + i, 1)
+    out.push({ label: `${d.getMonth() + 1}月`, ts: d.getTime() })
   }
   return out
 })
+const monthsRangeLabel = computed(() => `${months.value[0].label} ~ ${months.value[5].label}`)
 
-function endDateLabel(b) {
-  const s = goalStart(b)
-  const e = goalEnd(b)
-  if (e == null) return ''
-  if (s != null) return `${fmtDate(s).slice(5)} ~ ${fmtDate(e).slice(5)}`
-  return `${fmtDate(e)} 前`
-}
-function rangeText(b) {
-  const s = goalStart(b)
-  const e = goalEnd(b)
-  const parts = []
-  if (e != null) parts.push(s != null ? `${fmtDate(s)} ~ ${fmtDate(e)}` : `${fmtDate(e)} 前`)
-  if (b.goalText) parts.push(b.goalText)
-  return parts.join(' · ')
-}
-function colorOf(b) {
-  return b.dimension ? dimColor(b.dimension, store.state.settings.blueprintDims) : '#9ca3af'
-}
-function openTile(b) {
-  if (dragState.moved > 8) return // 拖动浏览时不触发打开
-  emit('open', b.id)
+// —— 条目拆分：构想池（无终点）与时间轴
+const timed = computed(() => props.items.filter((b) => goalEnd(b) != null))
+const pool = computed(() => props.items.filter((b) => goalEnd(b) == null))
+
+// x 坐标：视窗内按月刻度映射（月内按天比例）
+function pxOf(ts) {
+  let x = 0
+  for (const m of months.value) {
+    const mEnd = new Date(m.ts).setMonth(new Date(m.ts).getMonth() + 1)
+    if (ts < mEnd) {
+      const frac = Math.min(0.9999, Math.max(0, (ts - m.ts) / (mEnd - m.ts)))
+      return x + frac * MW // 月内按天比例映射到月刻度
+    }
+    x += MW
+  }
+  return x
 }
 
-function scrollToIdx(idx) {
-  const el = scrollRef.value
-  if (!el) return
-  const pos = halves.value.findIndex((h) => h.idx === idx)
-  if (pos < 0) return
-  el.scrollLeft = Math.max(0, pos * HALF_W - el.clientWidth / 2 + HALF_W / 2)
-}
+const bars = computed(() => {
+  const start = viewStart.value
+  const end = viewEnd.value
+  const out = []
+  for (const b of timed.value) {
+    const s = goalStart(b) || goalEnd(b)
+    const e = goalEnd(b)
+    if (e < start || s > end) continue // 与视窗无交集
+    const x = Math.max(0, pxOf(Math.max(s, start)))
+    const right = Math.min(6 * MW, pxOf(Math.min(e, end)))
+    const dim = b.dimension ? dimLabel(b.dimension, store.state.settings.blueprintDims) : '未分组'
+    const rangeText = `${fmtDate(s)} ~ ${fmtDate(e)}`
+    out.push({
+      id: b.id,
+      status: b.status,
+      title: b.title,
+      dim,
+      color: b.dimension ? dimColor(b.dimension, store.state.settings.blueprintDims) : '#9ca3af',
+      x,
+      w: right - x,
+      rangeText,
+      // 若只精确到天结束 e 为当日 00:00 → 加一天宽避免宽度 0
+    })
+  }
+  return out.sort((a, b) => a.x - b.x)
+})
 
-const dragState = { x: 0, sl: 0, moved: 0 }
+// 单日条宽下限：结束于该月首日的按整天算
+const nowTs = computed(() => Date.now())
+const nowInView = computed(() => nowTs.value >= viewStart.value && nowTs.value < viewEnd.value)
+const nowPx = computed(() => pxOf(nowTs.value))
+
+// —— 拖拽切换半年
+const vpDrag = { x: 0, moved: 0 }
 function startDrag(e) {
-  dragState.x = e.clientX
-  dragState.sl = scrollRef.value ? scrollRef.value.scrollLeft : 0
-  dragState.moved = 0
+  vpDrag.x = e.clientX
+  vpDrag.moved = 0
 }
 function onDrag(e) {
-  const el = scrollRef.value
-  if (!el || dragState.x == null) return
-  const dx = e.clientX - dragState.x
-  el.scrollLeft = dragState.sl - dx
-  dragState.moved = Math.max(dragState.moved, Math.abs(dx))
+  if (vpDrag.x == null) return
+  const dx = e.clientX - vpDrag.x
+  vpDrag.moved = Math.max(vpDrag.moved, Math.abs(dx))
+  if (vpDrag.moved > 46) {
+    const dir = dx > 0 ? -1 : 1
+    cursor.value += dir
+    vpDrag.x = e.clientX
+    vpDrag.moved = 0
+  }
   e.preventDefault()
 }
 function endDrag() {
-  dragState.x = null
+  vpDrag.x = null
 }
-function shift(dir) {
-  const el = scrollRef.value
-  if (!el) return
-  el.scrollLeft += dir * Math.round(el.clientWidth * 0.8)
+function step(dir) {
+  cursor.value += dir
 }
 function goNow() {
-  scrollToIdx(nowHalfIdx)
+  cursor.value = halfIdxOf(Date.now())
 }
-function onWheel(e) {
-  const el = scrollRef.value
-  if (!el) return
-  el.scrollLeft += e.deltaY || e.deltaX
+function emitOpen(bar) {
+  if (vpDrag.moved > 8) return
+  emit('open', bar.id)
 }
-
-watch(halves, () => goNow(), { deep: false })
-onMounted(() => {
-  goNow()
-})
+const lanes = computed(() => bars.value.length)
 </script>
 
 <style scoped>
 .bp-tl {
-  padding: 12px 14px;
+  width: 100%;
+}
+
+.tl-wrap {
+  align-items: flex-start;
+}
+
+.pool {
+  flex: 0 0 170px;
+  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
+  max-height: 430px;
 }
 
-.tl-toolbar {
-  align-items: center;
-}
-
-.tl-btn {
+.pool-head {
+  margin: 0;
+  font-size: 13.5px;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 12.5px;
-  padding: 5px 11px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  color: var(--muted);
+  gap: 6px;
 }
 
-.tl-scroll {
-  overflow-x: auto;
-  cursor: grab;
-  padding-bottom: 4px;
-  touch-action: pan-y;
-  -webkit-overflow-scrolling: touch;
+.pool-hint {
+  margin: 0;
+  font-size: 11px;
 }
 
-.tl-scroll:active {
-  cursor: grabbing;
-}
-
-.tl-track {
-  display: inline-flex;
-  gap: 2px;
-  min-width: max-content;
-}
-
-.hl-col {
-  width: 150px;
-  flex: none;
-  display: flex;
-  flex-direction: column;
-}
-
-.hl-head {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-  padding: 6px 0 8px;
-  border-top-left-radius: 10px;
-  border-top-right-radius: 10px;
-  background: color-mix(in srgb, var(--line) 55%, transparent);
-}
-
-.hl-head.now {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-}
-
-.yr {
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.half {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--muted);
-  padding: 1px 8px;
-  border-radius: 999px;
-}
-
-.half.now {
-  color: var(--accent-deep);
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-}
-
-.hl-cell {
-  flex: 1;
-  min-height: 150px;
-  border: 1px dashed var(--line);
-  border-top: none;
+.pool-list {
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding: 6px 6px 10px;
-  background: color-mix(in srgb, var(--bg) 40%, transparent);
 }
 
-.bp-tile {
+.pool-item {
   display: flex;
   flex-direction: column;
   gap: 3px;
   text-align: left;
   padding: 7px 8px;
   border-radius: 9px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow);
-  width: 100%;
+  border: 1px dashed var(--line);
+  background: var(--panel);
 }
 
-.bp-tile .dim-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--muted);
-}
-
-.tile-title {
+.pool-title {
   font-size: 12.5px;
   font-weight: 700;
   line-height: 1.3;
-  overflow: hidden;
-  text-overflow: ellipsis;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
-.tile-date {
-  font-size: 10.5px;
+.empty-pool {
+  margin: 0;
+  text-align: center;
+  font-size: 12px;
+  padding: 8px 0;
+}
+
+.view {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.vp-toolbar {
+  align-items: center;
+}
+
+.vp-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  font-size: 14px;
+}
+
+.vp-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+}
+
+.vp-btn:active {
+  transform: scale(0.94);
+}
+
+.vp-hint {
+  align-items: center;
+}
+
+.mini-btn {
+  font-size: 11.5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel);
   color: var(--muted);
 }
 
-.bp-tile.st-paused {
-  opacity: 0.55;
+.vp-body {
+  position: relative;
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
 }
 
-.bp-tile.st-done {
-  opacity: 0.6;
+.vp-body:active {
+  cursor: grabbing;
 }
 
-.bp-tile.st-done .tile-title {
-  text-decoration: line-through;
+.months-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 92px);
+  border: 1px solid var(--line);
+  border-bottom: none;
+  background: color-mix(in srgb, var(--line) 45%, transparent);
 }
 
-.hl-empty {
-  margin: 0;
-  flex: 1;
+.month-col {
+  border-right: 1px solid var(--line);
+  text-align: center;
+  padding: 5px 0;
+}
+
+.month-col:last-child {
+  border-right: none;
+}
+
+.m-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-dim);
+}
+
+.lanes {
+  position: relative;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  background:
+    repeating-linear-gradient(to right, color-mix(in srgb, var(--line) 30%, transparent) 0 1px, transparent 1px 92px),
+    var(--card);
+}
+
+.no-bar {
+  padding: 14px;
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.lane {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 42px;
+  border-bottom: 1px dashed var(--line);
+}
+
+.bar {
+  position: absolute;
+  top: 5px;
+  height: 32px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--primary) 46%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary) 60%, transparent);
+  box-shadow: var(--shadow);
+}
+
+.bar.st-doing {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.bar.st-idea {
+  background: color-mix(in srgb, var(--primary) 30%, transparent);
+  border-color: color-mix(in srgb, var(--primary) 55%, transparent);
+}
+
+.bar.st-paused {
+  opacity: 0.5;
+  background: var(--line);
+  border-color: var(--muted);
+}
+
+.bar.st-done {
+  background: color-mix(in srgb, var(--success) 20%, transparent);
+  border-color: color-mix(in srgb, var(--success) 45%, transparent);
+  opacity: 0.8;
+}
+
+.bar .dim-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.bar-title {
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bar-sub {
+  font-size: 10.5px;
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.now-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--warn);
+  pointer-events: none;
 }
 </style>
