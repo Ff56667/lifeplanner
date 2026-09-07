@@ -181,6 +181,9 @@ function emitOpen(bar) {
   if (vpDrag.moved > 8) return
   emit('open', bar.id)
 }
+function colorOf(b) {
+  return b.dimension ? dimColor(b.dimension, store.state.settings.blueprintDims) : '#9ca3af'
+}
 const lanes = computed(() => bars.value.length)
 </script>
 
