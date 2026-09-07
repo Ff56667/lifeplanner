@@ -1,20 +1,6 @@
 <template>
   <div class="bp-tl">
-    <div class="row gap10 tl-wrap">
-      <!-- 构想池：无期望达成时间 -->
-      <div class="pool card">
-        <h3 class="pool-head"><Icon name="flag" :size="13" /> 构想池</h3>
-        <p class="muted mini pool-hint">未设达成时间的规划</p>
-        <div class="pool-list">
-          <button v-for="b in pool" :key="b.id" type="button" class="pool-item" @click="$emit('open', b.id)">
-            <i class="dim-dot" :style="{ background: colorOf(b) }" />
-            <span class="pool-title">{{ b.title }}</span>
-            <span v-if="b.goalText" class="muted mini">{{ b.goalText }}</span>
-          </button>
-          <p v-if="!pool.length" class="muted empty-pool">暂无</p>
-        </div>
-      </div>
-
+    <div class="col gap10 tl-wrap">
       <!-- 半年视窗时间轴 -->
       <div class="view card">
         <div class="vp-toolbar row-between">
@@ -57,6 +43,22 @@
             </div>
           </div>
           <div class="now-line" v-if="nowInView" :style="{ left: nowPx + 'px' }" />
+        </div>
+      </div>
+
+      <!-- 构想池：无期望达成时间 -->
+      <div class="pool card">
+        <div class="row-between">
+          <h3 class="pool-head"><Icon name="flag" :size="13" /> 构想池</h3>
+          <span class="muted mini pool-hint">未设达成时间的规划</span>
+        </div>
+        <div class="pool-list">
+          <button v-for="b in pool" :key="b.id" type="button" class="pool-item" @click="$emit('open', b.id)">
+            <i class="dim-dot" :style="{ background: colorOf(b) }" />
+            <span class="pool-title">{{ b.title }}</span>
+            <span v-if="b.goalText" class="muted mini">{{ b.goalText }}</span>
+          </button>
+          <p v-if="!pool.length" class="muted empty-pool">暂无</p>
         </div>
       </div>
     </div>
@@ -193,16 +195,14 @@ const lanes = computed(() => bars.value.length)
 }
 
 .tl-wrap {
-  align-items: flex-start;
+  align-items: stretch;
 }
 
 .pool {
-  flex: 0 0 170px;
-  padding: 12px;
+  padding: 12px 14px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  max-height: 430px;
+  gap: 8px;
 }
 
 .pool-head {
@@ -219,19 +219,19 @@ const lanes = computed(() => bars.value.length)
 }
 
 .pool-list {
-  overflow-y: auto;
   display: flex;
-  flex-direction: column;
-  gap: 5px;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .pool-item {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 260px;
   text-align: left;
-  padding: 7px 8px;
-  border-radius: 9px;
+  padding: 6px 11px;
+  border-radius: 999px;
   border: 1px dashed var(--line);
   background: var(--panel);
 }
@@ -239,18 +239,16 @@ const lanes = computed(() => bars.value.length)
 .pool-title {
   font-size: 12.5px;
   font-weight: 700;
-  line-height: 1.3;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .empty-pool {
   margin: 0;
   text-align: center;
   font-size: 12px;
-  padding: 8px 0;
+  padding: 4px 0;
 }
 
 .view {
