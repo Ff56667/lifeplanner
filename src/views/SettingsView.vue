@@ -85,7 +85,7 @@
         当前数据约 {{ sizeText }}。
       </p>
       <div class="row gap8 wrap">
-        <button type="button" class="btn btn-primary btn-sm" @click="doExport">
+        <button type="button" class="btn btn-primary btn-sm" @click="openExportPanel">
           <Icon name="download" :size="14" /> 导出全部数据
         </button>
         <button type="button" class="btn btn-outline btn-sm" @click="fileInput.click()">
@@ -96,12 +96,31 @@
           <Icon name="alert" :size="14" /> 清空全部数据
         </button>
       </div>
+      <p class="muted desc">若浏览器拦截下载，可在导出面板里选「复制全部数据」或「分享文件」。</p>
     </section>
+
+    <BaseModal :open="exportOpen" title="导出数据" @close="exportOpen = false">
+      <div class="export-box">
+        <p class="muted desc">JSON 备份当前约 {{ sizeText }}。下载被拦截时，复制或分享一样可以带走数据：</p>
+        <div class="row gap8 wrap">
+          <button type="button" class="btn btn-primary btn-sm" @click="doExport">
+            <Icon name="download" :size="14" /> 直接下载
+          </button>
+          <button type="button" class="btn btn-outline btn-sm" @click="copyExport">
+            <Icon name="check" :size="14" /> 复制全部数据
+          </button>
+          <button v-if="canShare" type="button" class="btn btn-outline btn-sm" @click="shareExport">
+            <Icon name="upload" :size="14" /> 分享文件
+          </button>
+        </div>
+        <textarea ref="exportTa" class="export-ta" readonly rows="6" :value="exportText" @click="selectAllText" placeholder="点「复制全部数据」即可带走 JSON…" />
+      </div>
+    </BaseModal>
 
     <section class="card s-card">
       <h2 class="s-title"><Icon name="checkCircle" :size="16" /> 关于</h2>
       <p class="muted desc">
-        Ultimate Life System v2.2.6 · 本地任务与项目管理<br />
+        Ultimate Life System v2.2.7 · 本地任务与项目管理<br />
         数据存放于本机 IndexedDB，无需账号，离线可用。
       </p>
     </section>
@@ -155,8 +174,54 @@ function applyFocusSettings() {
   showToast('计时设置已保存')
 }
 
+const exportOpen = ref(false)
+const exportText = ref('')
+const exportTa = ref(null)
+const canShare = ref(false)
+if (typeof navigator !== 'undefined' && navigator.canShare) {
+  canShare.value = navigator.canShare({ files: [] })
+}
+
+function openExportPanel() {
+  exportText.value = JSON.stringify(store.exportData(), null, 2)
+  exportOpen.value = true
+}
+
+function selectAllText() {
+  if (exportTa.value) exportTa.value.select()
+}
+
+async function copyExport() {
+  if (!exportText.value) return
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(exportText.value)
+    } else {
+      // 剪贴板 API 不可用时的降级：选中文本提示手动复制
+      if (exportTa.value) exportTa.value.select()
+      showToast('已选中全部内容，请手动复制')
+      return
+    }
+    showToast('备份数据已复制')
+  } catch (err) {
+    showToast('复制失败，请长按文本框手动选择复制', 'err')
+  }
+}
+
+async function shareExport() {
+  if (!exportText.value || !navigator.share) return
+  try {
+    const file = new File([exportText.value], `ultimate-life-system-backup-${fileDateStamp()}.json`, { type: 'application/json' })
+    await navigator.share({ title: 'LifePlanner 数据备份', text: '请用「保存到文件/发送」接收备份', files: [file] })
+  } catch (err) {
+    if (err && err.name === 'AbortError') return
+    showToast('分享失败：' + (err && err.message ? err.message : '未知错误'), 'err')
+  }
+}
+
 function doExport() {
-  const data = store.exportData()
+  exportOpen.value = false
+  exportText.value = ''  const data = store.exportData()
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -218,6 +283,23 @@ async function doClear() {
 </script>
 
 <style scoped>
+.export-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.export-ta {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  font-family: monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  resize: vertical;
+}
 .settings {
   display: flex;
   flex-direction: column;
