@@ -88,6 +88,17 @@ describe('未来蓝图 store actions', () => {
     expect(store.state.settings.blueprintDims).toHaveLength(0)
   })
 
+  it('时间段字段：起点~终点；旧单点数据自动按终点兼容', () => {
+    const today = startOfDayTs(Date.now())
+    const b = store.addBlueprint({ title: '旅居计划', goalStartTs: today + 20 * DAY_MS, goalEndTs: today + 80 * DAY_MS })
+    expect(b.goalStartTs).toBe(today + 20 * DAY_MS)
+    expect(b.goalEndTs).toBe(today + 80 * DAY_MS)
+    // 旧版单点字段在新建时归并为终点
+    const legacy = store.addBlueprint({ title: '旧蓝图', goalDateTs: today + 30 * DAY_MS })
+    expect(legacy.goalDateTs).toBeNull()
+    expect(legacy.goalEndTs).toBe(today + 30 * DAY_MS)
+  })
+
   it('日历默认不含蓝图，开启后仅展示未搁置/未完成且带日期的条目', () => {
     const today = startOfDayTs(Date.now())
     store.addBlueprint({ title: '规划中的事', goalDateTs: today + 30 * DAY_MS, status: 'doing' })
@@ -104,6 +115,16 @@ describe('未来蓝图 store actions', () => {
 })
 
 describe('未来蓝图页面', () => {
+  it('时间段期望：卡片展示起止区间', async () => {
+    const today = startOfDayTs(Date.now())
+    store.addBlueprint({ title: '学第二外语', goalStartTs: today + 15 * DAY_MS, goalEndTs: today + 200 * DAY_MS, status: 'doing' })
+    const w = mount(BlueprintsView)
+    await nextTick()
+    expect(w.text()).toMatch(/\d{4}-\d{2}-\d{2} ~ \d{4}-\d{2}-\d{2}/)
+    expect(w.text()).toContain('学第二外语')
+    w.unmount()
+  })
+
   it('统计与筛选：维度计数、卡片渲染', async () => {
     store.addBlueprint({ title: '读博', dimension: 'study', status: 'idea' })
     store.addBlueprint({ title: '副业', dimension: 'finance', status: 'doing' })

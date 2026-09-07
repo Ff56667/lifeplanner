@@ -81,7 +81,7 @@
 import { ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { store } from '../../store.js'
-import { BLUEPRINT_STATUS, STATUS_ORDER, dimLabel, dimColor } from '../../blueprintMeta.js'
+import { BLUEPRINT_STATUS, STATUS_ORDER, dimLabel, dimColor, goalStart, goalEnd } from '../../blueprintMeta.js'
 import { fmtDate } from '../../utils/date.js'
 import { askConfirm, showToast } from '../../ui.js'
 import Drawer from '../ui/Drawer.vue'
@@ -106,8 +106,12 @@ const dimCss = computed(() => dimColor(bp.value && bp.value.dimension, store.sta
 
 const goalText = computed(() => {
   if (!bp.value) return ''
+  const startTs = goalStart(bp.value)
+  const endTs = goalEnd(bp.value)
   const parts = []
-  if (bp.value.goalDateTs != null) parts.push(fmtDate(bp.value.goalDateTs))
+  if (endTs != null) {
+    parts.push(startTs != null ? `${fmtDate(startTs)} ~ ${fmtDate(endTs)}` : `${fmtDate(endTs)} 前`)
+  }
   if (bp.value.goalText) parts.push(bp.value.goalText)
   return parts.length ? `期望 ${parts.join(' · ')}` : '期望时间未定'
 })

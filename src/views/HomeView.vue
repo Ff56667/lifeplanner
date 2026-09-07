@@ -66,8 +66,8 @@
           <button v-for="b in homeBlueprints" :key="b.id" type="button" class="h-row bp-home-row" @click="openBlueprint(b.id)">
             <i class="bp-dot" :style="{ background: bpDimColor(b) }" />
             <span class="h-row-title">{{ b.title }}</span>
-            <span v-if="b.goalDateTs" class="time-mini muted">
-              {{ b.goalDateTs >= Date.now() ? '剩 ' + daysLeft(b.goalDateTs) + ' 天' : '超期望 ' + daysLeft(b.goalDateTs) + ' 天' }}
+            <span v-if="goalEndOf(b)" class="time-mini muted">
+              {{ goalEndOf(b) >= Date.now() ? '剩 ' + daysLeft(goalEndOf(b)) + ' 天' : '超期望 ' + daysLeft(goalEndOf(b)) + ' 天' }}
             </span>
             <span v-else-if="b.goalText" class="time-mini muted">{{ b.goalText }}</span>
             <span class="st-pill" :class="b.status">{{ bpStatusLabel(b.status) }}</span>
@@ -456,16 +456,22 @@ const dueSoon = computed(() => dueSoonItems(store.state, nowTs.value, 48 * 36000
 const bpDrawerOpen = ref(false)
 const bpActiveId = ref(null)
 const BP_SOON_MS = 7 * DAY_MS
+function goalEndOf(b) {
+  return b.goalEndTs != null ? b.goalEndTs : b.goalDateTs != null ? b.goalDateTs : null
+}
 const homeBlueprints = computed(() => {
   const now = nowTs.value
-  const near = (b) => b.goalDateTs != null && b.goalDateTs >= now && b.goalDateTs - now <= 90 * DAY_MS
+  const near = (b) => {
+    const e = goalEndOf(b)
+    return e != null && e >= now && e - now <= 90 * DAY_MS
+  }
   return store.state.blueprints
     .filter((b) => b.status === 'doing' || (b.status === 'idea' && near(b)))
     .slice(0, 6)
 })
 const bpSoonCount = computed(() => {
   const now = nowTs.value
-  return store.state.blueprints.filter((b) => b.status === 'doing' && b.goalDateTs != null && b.goalDateTs - now <= BP_SOON_MS && b.goalDateTs >= now).length
+  return store.state.blueprints.filter((b) => b.status === 'doing' && goalEndOf(b) != null && goalEndOf(b) - now <= BP_SOON_MS && goalEndOf(b) >= now).length
 })
 const bpStatusLabel = (k) => ({ idea: '构想中', doing: '进行中', paused: '已搁置', done: '已完成' }[k] || k)
 const bpDimColor = (b) => (b.dimension ? dimColor(b.dimension, store.state.settings.blueprintDims) : '#9ca3af')

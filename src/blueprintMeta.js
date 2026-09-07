@@ -46,6 +46,18 @@ export function dimLabelOr(id, customDims, fallback) {
   return dimLabel(id, customDims) || fallback
 }
 
+// 期望达成时间段：goalStartTs(起点，可空) ~ goalEndTs(终点)；旧版 goalDateTs 单点视为终点
+// 时间轴/日历/临期提醒均以终点为准
+export function goalEnd(b) {
+  if (!b) return null
+  return b.goalEndTs != null ? b.goalEndTs : b.goalDateTs != null ? b.goalDateTs : null
+}
+
+export function goalStart(b) {
+  if (!b) return null
+  return b.goalStartTs != null ? b.goalStartTs : null
+}
+
 export function allDims(state) {
   return [...BUILTIN_DIMS, ...(state.settings.blueprintDims || [])]
 }

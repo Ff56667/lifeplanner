@@ -7,21 +7,32 @@
       </div>
 
       <div class="field">
-        <span class="field-label">期望达成时间</span>
+        <span class="field-label">期望达成时间段</span>
         <div class="seg-row row gap4">
           <button v-for="m in timeModes" :key="m.key" type="button" class="chip" :class="{ on: mode === m.key }" @click="mode = m.key">
             {{ m.label }}
           </button>
         </div>
-        <template v-if="mode === 'date'">
-          <input v-model="dateStr" type="date" class="input" />
+        <template v-if="mode === 'range'">
+          <div class="row gap6 range-row">
+            <label class="range-side">
+              <span class="mini muted">起始（可选）</span>
+              <input v-model="dateStartStr" type="date" class="input" />
+            </label>
+            <span class="tilde">~</span>
+            <label class="range-side">
+              <span class="mini muted">期望达成 *</span>
+              <input v-model="dateEndStr" type="date" class="input" />
+            </label>
+          </div>
+          <span class="muted mini">用时间段规划，如「今年底 ~ 后年春天」；仅填截止也代表到该时间点为止</span>
         </template>
         <template v-else-if="mode === 'est'">
           <div class="row gap6">
             <select v-model="yearsAhead" class="input grow">
               <option v-for="y in [1, 2, 3, 5, 10, 15, 20]" :key="y" :value="y">约 {{ y }} 年后</option>
             </select>
-            <span class="muted mini">将按今日估算一个日期放入时间轴</span>
+            <span class="muted mini">按今日估算截止日期放入时间轴</span>
           </div>
         </template>
         <template v-else>
@@ -64,6 +75,8 @@ import BaseModal from '../ui/BaseModal.vue'
 import { store } from '../../store.js'
 import { BUILTIN_DIMS, BLUEPRINT_STATUS, STATUS_ORDER, allDims as collectDims } from '../../blueprintMeta.js'
 import { fmtDate, parseDateStr } from '../../utils/date.js'
+import { showToast } from '../../ui.js'
+import { goalStart, goalEnd } from '../../blueprintMeta.js'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -72,7 +85,7 @@ const props = defineProps({
 const emit = defineEmits(['close', 'saved'])
 
 const timeModes = [
-  { key: 'date', label: '具体日期' },
+  { key: 'range', label: '时间段' },
   { key: 'est', label: '约 N 年后' },
   { key: 'text', label: '模糊时间' },
 ]
@@ -81,9 +94,10 @@ const statusOrder = STATUS_ORDER
 const statusOf = (k) => BLUEPRINT_STATUS[k] || BLUEPRINT_STATUS.idea
 const allDims = computed(() => collectDims(store.state))
 
-const form = reactive({ title: '', goalDateTs: null, goalText: '', dimension: '', desc: '', status: 'idea' })
-const mode = ref('date')
-const dateStr = ref('')
+const form = reactive({ title: '', goalStartTs: null, goalEndTs: null, goalText: '', dimension: '', desc: '', status: 'idea' })
+const mode = ref('range')
+const dateStartStr = ref('')
+const dateEndStr = ref('')
 const yearsAhead = ref(5)
 
 function apply(b) {
@@ -91,19 +105,19 @@ function apply(b) {
   form.desc = b.desc || ''
   form.dimension = b.dimension || ''
   form.status = b.status || 'idea'
-  form.goalDateTs = b.goalDateTs
+  form.goalStartTs = goalStart(b)
+  form.goalEndTs = goalEnd(b)
   form.goalText = b.goalText || ''
-  if (b.goalDateTs != null && !form.goalText) {
-    mode.value = 'date'
-    dateStr.value = fmtDate(b.goalDateTs)
-  } else if (form.goalDateTs != null && /^约\s*\d+\s*年后$/.test(form.goalText)) {
+  const endTs = goalEnd(b)
+  if (form.goalText && /^约\s*\d+\s*年后$/.test(form.goalText)) {
     mode.value = 'est'
     yearsAhead.value = Number(form.goalText.match(/\d+/)[0])
-  } else if (form.goalText) {
+  } else if (form.goalText && endTs == null) {
     mode.value = 'text'
   } else {
-    mode.value = 'date'
-    dateStr.value = ''
+    mode.value = 'range'
+    dateEndStr.value = endTs != null ? fmtDate(endTs) : ''
+    dateStartStr.value = goalStart(b) != null ? fmtDate(goalStart(b)) : ''
   }
 }
 
@@ -115,38 +129,50 @@ function reset() {
   form.desc = ''
   form.dimension = ''
   form.status = 'idea'
-  form.goalDateTs = null
+  form.goalStartTs = null
+  form.goalEndTs = null
   form.goalText = ''
-  mode.value = 'date'
-  dateStr.value = ''
+  mode.value = 'range'
+  dateStartStr.value = ''
+  dateEndStr.value = ''
   yearsAhead.value = 5
 }
 
 function syncByMode() {
   form.goalText = form.goalText || ''
-  if (mode.value === 'date') {
-    form.goalDateTs = dateStr.value ? parseDateStr(dateStr.value) : null
+  if (mode.value === 'range') {
+    form.goalStartTs = dateStartStr.value ? parseDateStr(dateStartStr.value) : null
+    form.goalEndTs = dateEndStr.value ? parseDateStr(dateEndStr.value) : null
     form.goalText = ''
+    if (form.goalStartTs && form.goalEndTs && form.goalStartTs > form.goalEndTs) return 'startAfterEnd'
   } else if (mode.value === 'est') {
     const d = new Date()
     d.setFullYear(d.getFullYear() + yearsAhead.value)
     d.setHours(0, 0, 0, 0)
-    form.goalDateTs = d.getTime()
+    form.goalStartTs = null
+    form.goalEndTs = d.getTime()
     form.goalText = `约 ${yearsAhead.value} 年后`
   } else {
-    form.goalDateTs = null
+    form.goalStartTs = null
+    form.goalEndTs = null
   }
+  return null
 }
 
 function save() {
   if (!form.title.trim()) return
-  syncByMode()
+  const err = syncByMode()
+  if (err === 'startAfterEnd') {
+    showToast('起始日期不能晚于期望达成日期', 'err')
+    return
+  }
   const payload = {
     title: form.title.trim(),
     desc: form.desc,
     dimension: form.dimension,
     status: form.status,
-    goalDateTs: form.goalDateTs,
+    goalStartTs: form.goalStartTs,
+    goalEndTs: form.goalEndTs,
     goalText: form.goalText,
   }
   if (props.blueprint) store.updateBlueprint(props.blueprint.id, payload)
@@ -214,5 +240,21 @@ function save() {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: var(--text);
   font-weight: 700;
+}
+.range-row {
+  align-items: flex-end;
+}
+
+.range-side {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.tilde {
+  padding-bottom: 9px;
+  color: var(--muted);
 }
 </style>

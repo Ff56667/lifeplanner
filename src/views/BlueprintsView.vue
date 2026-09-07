@@ -78,7 +78,7 @@
             <span class="dim-dot" :style="{ background: colorOf(b) }" />
             <span class="tl-title">{{ b.title }}</span>
             <span class="st-chip" :class="statusOf(b.status).cls">{{ statusOf(b.status).label }}</span>
-            <span class="muted mini">{{ dateOnly(b.goalDateTs) }}</span>
+            <span class="muted mini">{{ dateOnly(goalEnd(b)) }}</span>
           </button>
         </div>
       </section>
@@ -119,6 +119,8 @@ import {
   timelineSegment,
   dimLabel,
   dimColor,
+  goalStart,
+  goalEnd,
 } from '../blueprintMeta.js'
 import { fmtDate } from '../utils/date.js'
 import { askConfirm, showToast } from '../ui.js'
@@ -157,8 +159,12 @@ function dimCount(id) {
 }
 
 function expectedText(b) {
+  const startTs = goalStart(b)
+  const endTs = goalEnd(b)
   const parts = []
-  if (b.goalDateTs != null) parts.push(fmtDate(b.goalDateTs))
+  if (endTs != null) {
+    parts.push(startTs != null ? `${fmtDate(startTs)} ~ ${fmtDate(endTs)}` : `${fmtDate(endTs)} 前`)
+  }
   if (b.goalText) parts.push(b.goalText)
   return parts.length ? `期望 ${parts.join(' · ')}` : '时间未定'
 }
@@ -175,14 +181,14 @@ const filtered = computed(() => {
   })
 })
 
-const filteredTimeline = computed(() => filtered.value.filter((b) => b.goalDateTs != null))
+const filteredTimeline = computed(() => filtered.value.filter((b) => goalEnd(b) != null))
 const segsWithItems = computed(() => {
   const now = Date.now()
   return TIMELINE_SEGS.map((seg) => ({
     ...seg,
     items: filteredTimeline.value
-      .filter((b) => timelineSegment(b.goalDateTs, now) === seg.key)
-      .sort((a, b) => a.goalDateTs - b.goalDateTs),
+      .filter((b) => timelineSegment(goalEnd(b), now) === seg.key)
+      .sort((a, b) => goalEnd(a) - goalEnd(b)),
   })).filter((s) => s.items.length)
 })
 

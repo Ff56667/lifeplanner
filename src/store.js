@@ -41,7 +41,7 @@ const CHECKIN_PATCH_KEYS = ['name', 'unit', 'dailyTargetCount', 'fixedDurationMi
 const REVIEW_PATCH_KEYS = ['type', 'periodDate', 'fields']
 const TAG_PATCH_KEYS = ['name', 'color']
 const SETTINGS_KEYS = ['theme', 'mode', 'style', 'pomodoroFocusMin', 'pomodoroBreakMin', 'dailyFocusGoalMin', 'navOrder', 'homeOrder', 'showProjectsOnHome', 'showBlueprintsOnCalendar', 'blueprintDims']
-const BLUEPRINT_PATCH_KEYS = ['title', 'goalDateTs', 'goalText', 'dimension', 'desc', 'status', 'notes']
+const BLUEPRINT_PATCH_KEYS = ['title', 'goalDateTs', 'goalStartTs', 'goalEndTs', 'goalText', 'dimension', 'desc', 'status', 'notes']
 
 function patch(obj, patchObj, keys) {
   for (const k of keys) {
@@ -600,11 +600,13 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     }
   }
 
-  function addBlueprint({ title, goalDateTs = null, goalText = '', dimension = '', desc = '', status = 'idea', notes = '' } = {}) {
+  function addBlueprint({ title, goalDateTs = null, goalStartTs = null, goalEndTs = null, goalText = '', dimension = '', desc = '', status = 'idea', notes = '' } = {}) {
     const b = {
       id: uid(),
       title,
-      goalDateTs,
+      goalDateTs: null,
+      goalStartTs: goalStartTs || null,
+      goalEndTs: goalEndTs != null ? goalEndTs : goalDateTs != null ? goalDateTs : null,
       goalText: goalText || '',
       dimension: dimension || '',
       desc: desc || '',
