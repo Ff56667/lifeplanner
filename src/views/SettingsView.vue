@@ -92,6 +92,9 @@
           <Icon name="upload" :size="14" /> 导入备份
         </button>
         <input ref="fileInput" type="file" accept="application/json,.json" class="hidden" @change="doImport" />
+        <button type="button" class="btn btn-outline btn-sm" @click="openPasteImport">
+          <Icon name="upload" :size="14" /> 粘贴导入
+        </button>
         <button type="button" class="btn btn-danger btn-sm" @click="clearOpen = true">
           <Icon name="alert" :size="14" /> 清空全部数据
         </button>
@@ -120,10 +123,21 @@
     <section class="card s-card">
       <h2 class="s-title"><Icon name="checkCircle" :size="16" /> 关于</h2>
       <p class="muted desc">
-        Ultimate Life System v2.2.7 · 本地任务与项目管理<br />
+        Ultimate Life System v2.2.8 · 本地任务与项目管理<br />
         数据存放于本机 IndexedDB，无需账号，离线可用。
       </p>
     </section>
+
+    <BaseModal :open="pasteOpen" title="粘贴导入备份" @close="pasteOpen = false">
+      <div class="export-box">
+        <p class="muted desc">把「复制全部数据」得到的 JSON 粘贴到下面，即可导入恢复（缺失的数据块会自动置空）。</p>
+        <textarea v-model="pasteText" class="export-ta" rows="8" placeholder='粘贴 JSON 数据…（以 { 开头，以 } 结尾）' />
+        <div class="row gap8" style="justify-content: flex-end">
+          <button type="button" class="btn btn-outline btn-sm" @click="pasteOpen = false">取消</button>
+          <button type="button" class="btn btn-primary btn-sm" :disabled="!pasteText.trim()" @click="doPasteImport">导入</button>
+        </div>
+      </div>
+    </BaseModal>
 
     <BaseModal :open="clearOpen" title="清空全部数据" @close="clearOpen = false">
       <div class="clear-box">
@@ -216,6 +230,34 @@ async function shareExport() {
   } catch (err) {
     if (err && err.name === 'AbortError') return
     showToast('分享失败：' + (err && err.message ? err.message : '未知错误'), 'err')
+  }
+}
+
+const pasteOpen = ref(false)
+const pasteText = ref('')
+
+function openPasteImport() {
+  pasteText.value = ''
+  pasteOpen.value = true
+}
+
+async function doPasteImport() {
+  const text = pasteText.value.trim()
+  if (!text) return
+  try {
+    const data = JSON.parse(text)
+    const missing = await store.importData(data)
+    pasteOpen.value = false
+    focusMin.value = store.state.settings.pomodoroFocusMin
+    breakMin.value = store.state.settings.pomodoroBreakMin
+    goalMin.value = store.state.settings.dailyFocusGoalMin
+    if (missing && missing.length) {
+      showToast(`导入完成，但缺少数据块：${missing.join('、')}（已置空）`)
+    } else {
+      showToast('导入成功')
+    }
+  } catch (err) {
+    showToast('导入失败：' + (err && err.message ? err.message : '不是有效的 JSON'), 'err')
   }
 }
 
