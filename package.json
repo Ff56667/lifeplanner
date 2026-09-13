@@ -10,7 +10,8 @@
     "preview": "vite preview --host",
     "icons": "node scripts/gen-icons.mjs",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "deploy": "vite build && touch dist/.nojekyll && node scripts/deploy-gh-pages.mjs"
   },
   "dependencies": {
     "vue": "^3.5.13",
