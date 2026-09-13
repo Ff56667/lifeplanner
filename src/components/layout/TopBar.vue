@@ -3,6 +3,9 @@
     <div class="topbar-inner">
       <h1 class="topbar-title">{{ title }}</h1>
       <div class="row gap4">
+        <button type="button" class="top-btn" aria-label="关系" @click="$router.push('/relations')">
+          <Icon name="heart" :size="18" />
+        </button>
         <button type="button" class="top-btn" aria-label="未来蓝图" @click="$router.push('/blueprints')">
           <Icon name="flag" :size="18" />
         </button>

@@ -191,19 +191,19 @@ describe('导航框架', () => {
     expect(active[0].text()).toContain('首页')
   })
 
-  it('TopBar 标题随路由变化，含四个全局入口', async () => {
+  it('TopBar 标题随路由变化，含五个全局入口', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: stubRoutes() })
     router.push('/todos')
     await router.isReady()
     const w = mount(TopBar, { global: { plugins: [router] } })
     expect(w.find('.topbar-title').text()).toBe('待办')
-    expect(w.findAll('.top-btn')).toHaveLength(4)
+    expect(w.findAll('.top-btn')).toHaveLength(5)
   })
 
-  it('router 注册 13 条路由', () => {
+  it('router 注册 14 条路由', () => {
     const names = realRouter.getRoutes().map((r) => r.name)
-    expect(names).toHaveLength(13)
-    for (const n of ['home', 'todos', 'projects', 'project-detail', 'calendar', 'checkins', 'checkin-detail', 'focus', 'tags', 'tag-detail', 'reviews', 'blueprints', 'settings']) {
+    expect(names).toHaveLength(14)
+    for (const n of ['home', 'todos', 'projects', 'project-detail', 'calendar', 'checkins', 'checkin-detail', 'focus', 'tags', 'tag-detail', 'reviews', 'blueprints', 'relations', 'settings']) {
       expect(names).toContain(n)
     }
   })

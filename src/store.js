@@ -32,6 +32,7 @@ export function defaultState() {
     sessions: [],
     reviews: [],
     blueprints: [],
+    relations: [],
   }
 }
 
@@ -42,6 +43,13 @@ const REVIEW_PATCH_KEYS = ['type', 'periodDate', 'fields']
 const TAG_PATCH_KEYS = ['name', 'color']
 const SETTINGS_KEYS = ['theme', 'mode', 'style', 'pomodoroFocusMin', 'pomodoroBreakMin', 'dailyFocusGoalMin', 'navOrder', 'homeOrder', 'showProjectsOnHome', 'showBlueprintsOnCalendar', 'blueprintDims']
 const BLUEPRINT_PATCH_KEYS = ['title', 'goalDateTs', 'goalStartTs', 'goalEndTs', 'goalText', 'dimension', 'desc', 'status', 'notes']
+const RELATION_PATCH_KEYS = ['name', 'gender', 'age', 'birthYear', 'birthMonth', 'birthDay', 'place', 'affinity', 'note']
+
+function clampAffinity(v) {
+  const n = Number(v)
+  if (!Number.isFinite(n)) return 3
+  return Math.max(1, Math.min(5, n))
+}
 
 function patch(obj, patchObj, keys) {
   for (const k of keys) {
@@ -54,7 +62,7 @@ export function normalizeData(raw) {
   const out = { ...def }
   if (raw && typeof raw === 'object') {
     if (typeof raw.version === 'number') out.version = raw.version
-    for (const arr of ['tags', 'todos', 'projects', 'projectSubTasks', 'checkins', 'checkinRecords', 'sessions', 'reviews', 'blueprints']) {
+    for (const arr of ['tags', 'todos', 'projects', 'projectSubTasks', 'checkins', 'checkinRecords', 'sessions', 'reviews', 'blueprints', 'relations']) {
       if (Array.isArray(raw[arr])) out[arr] = raw[arr]
     }
     if (raw.settings && typeof raw.settings === 'object') {
@@ -680,6 +688,40 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     return t
   }
 
+  // ---------- 关系 ----------
+  function addRelation({ name, gender = 'other', age = null, birthYear = null, birthMonth = null, birthDay = null, place = '', affinity = 3, note = '' } = {}) {
+    const r = {
+      id: uid(),
+      name,
+      gender,
+      age: age != null && age !== '' ? Number(age) : null,
+      birthYear: birthYear ? Number(birthYear) : null,
+      birthMonth: birthMonth ? Number(birthMonth) : null,
+      birthDay: birthDay ? Number(birthDay) : null,
+      place: place || '',
+      affinity: clampAffinity(affinity),
+      note: note || '',
+      createdAt: now(),
+    }
+    state.relations.push(r)
+    scheduleSave()
+    return r
+  }
+
+  function updateRelation(id, p) {
+    const r = state.relations.find((x) => x.id === id)
+    if (!r) return null
+    patch(r, p, RELATION_PATCH_KEYS)
+    if ('affinity' in p) r.affinity = clampAffinity(p.affinity)
+    scheduleSave()
+    return r
+  }
+
+  function deleteRelation(id) {
+    state.relations = state.relations.filter((r) => r.id !== id)
+    scheduleSave()
+  }
+
   // ---------- 复盘 ----------
   function addReview({ type = 'day', periodDate = null, fields = {} } = {}) {
     const r = {
@@ -753,7 +795,7 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     return JSON.parse(JSON.stringify({ ...state, version: 1 }))
   }
 
-  const DATA_ARRS = ['tags', 'todos', 'projects', 'projectSubTasks', 'checkins', 'checkinRecords', 'sessions', 'reviews', 'blueprints']
+  const DATA_ARRS = ['tags', 'todos', 'projects', 'projectSubTasks', 'checkins', 'checkinRecords', 'sessions', 'reviews', 'blueprints', 'relations']
 
   function assertValidData(d) {
     if (!d || typeof d !== 'object') throw new Error('文件内容不是有效的数据对象')
@@ -841,6 +883,9 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     removeBlueprintDimension,
     breakdownProject,
     breakdownTodo,
+    addRelation,
+    updateRelation,
+    deleteRelation,
     setSetting,
     init,
     reload,

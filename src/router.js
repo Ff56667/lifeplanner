@@ -11,6 +11,7 @@ import TagsView from './views/TagsView.vue'
 import TagDetailView from './views/TagDetailView.vue'
 import ReviewsView from './views/ReviewsView.vue'
 import BlueprintsView from './views/BlueprintsView.vue'
+import RelationsView from './views/RelationsView.vue'
 import SettingsView from './views/SettingsView.vue'
 
 export const router = createRouter({
@@ -28,6 +29,7 @@ export const router = createRouter({
     { path: '/tags/:id', name: 'tag-detail', component: TagDetailView, meta: { title: '标签详情' } },
     { path: '/reviews', name: 'reviews', component: ReviewsView, meta: { title: '复盘' } },
     { path: '/blueprints', name: 'blueprints', component: BlueprintsView, meta: { title: '未来蓝图' } },
+    { path: '/relations', name: 'relations', component: RelationsView, meta: { title: '关系' } },
     { path: '/settings', name: 'settings', component: SettingsView, meta: { title: '设置' } },
   ],
   scrollBehavior() {

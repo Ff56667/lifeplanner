@@ -75,6 +75,26 @@
         </div>
       </section>
 
+      <!-- 近期生日 -->
+      <section v-if="upcomingBirthdays.length" class="card h-card" :style="cardStyle('relations')">
+        <div class="h-head">
+          <div class="row gap4 head-left">
+            <button type="button" class="drag-handle" aria-label="拖动调整顺序" @pointerdown.stop="dragStart('relations', $event)">
+              <Icon name="grip" :size="14" />
+            </button>
+            <h2 class="h-title"><Icon name="heart" :size="15" /> 近期生日</h2>
+          </div>
+          <button type="button" class="more-btn muted" @click="router.push('/relations')">全部 ›</button>
+        </div>
+        <div class="h-list">
+          <button v-for="it in upcomingBirthdays" :key="it.id" type="button" class="h-row bp-home-row" @click="router.push('/relations')">
+            <i class="bp-dot" :style="{ background: it.color }" />
+            <span class="h-row-title">{{ it.name }}</span>
+            <span class="time-mini muted">{{ it.text }}</span>
+          </button>
+        </div>
+      </section>
+
       <!-- 项目进度 -->
       <section v-if="showProjectsOnHome" class="card h-card" :style="cardStyle('projects')">
         <div class="h-head">
@@ -228,6 +248,7 @@ import {
   reviewsFor,
 } from '../selectors.js'
 import { BLUEPRINT_STATUS, dimColor } from '../blueprintMeta.js'
+import { daysUntilBirthday, genderColor } from '../relationMeta.js'
 import { startOfDayTs, startOfWeekTs, fmtTime, DAY_MS } from '../utils/date.js'
 import { fmtFullDate, todoTimeText, fmtFocusMinute, deadlineText } from '../format.js'
 import Icon from '../components/ui/Icon.vue'
@@ -247,7 +268,7 @@ const timer = setInterval(() => {
   nowTs.value = Date.now()
 }, 60000)
 
-const DEFAULT_CARD_ORDER = ['todayTodos', 'blueprints', 'projects', 'focus', 'checkins', 'dueSoon', 'reviews']
+const DEFAULT_CARD_ORDER = ['todayTodos', 'blueprints', 'relations', 'projects', 'focus', 'checkins', 'dueSoon', 'reviews']
 const homeGridRef = ref(null)
 const cardOrder = ref([...DEFAULT_CARD_ORDER])
 
@@ -482,6 +503,21 @@ function openBlueprint(id) {
   bpActiveId.value = id
   bpDrawerOpen.value = true
 }
+
+// 首页近期生日：30 天内（含今天）
+const upcomingBirthdays = computed(() => {
+  const out = store.state.relations
+    .map((r) => ({ r, d: daysUntilBirthday(r.birthMonth, r.birthDay, nowTs.value) }))
+    .filter((x) => x.d != null && x.d <= 30)
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 6)
+  return out.map((x) => ({
+    id: x.r.id,
+    name: x.r.name,
+    color: genderColor(x.r.gender),
+    text: x.d === 0 ? '今天生日 🎂' : x.d === 1 ? '明天生日' : `还有 ${x.d} 天`,
+  }))
+})
 
 function gotoDue(it) {
   router.push(it.kind === 'todo' ? '/todos' : `/projects/${it.id}`)
