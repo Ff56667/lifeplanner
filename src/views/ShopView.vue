@@ -18,6 +18,11 @@
         + 完成任务 {{ income.todoCount }} 个 × {{ income.rate.coinPerTodo }}
         <template v-if="spent">，已兑换消耗 {{ spent }} 金币</template>
       </p>
+      <p class="wallet-budget">
+        <Icon name="tag" :size="13" />
+        预估预算合计 <b>{{ moneyText(budgetTotal) }}</b>
+        <span class="muted">（{{ rewards.length }} 个奖励的金额相加，仅记录展示）</span>
+      </p>
       <SegControl :model-value="tab" :options="tabOptions" @update:model-value="tab = $event" />
     </section>
 
@@ -46,7 +51,8 @@ import Icon from '../components/ui/Icon.vue'
 import RewardCard from '../components/reward/RewardCard.vue'
 import RewardFormModal from '../components/reward/RewardFormModal.vue'
 import { store } from '../store.js'
-import { shopBalance, shopIncome, shopSpent, rewardStatus } from '../selectors.js'
+import { shopBalance, shopIncome, shopSpent, shopBudgetTotal, rewardStatus } from '../selectors.js'
+import { moneyText } from '../rewardMeta.js'
 import { askConfirm, showToast, fireConfetti } from '../ui.js'
 
 const tab = ref('all')
@@ -59,6 +65,7 @@ const statusOf = (r) => rewardStatus(store.state, r, Date.now())
 const income = computed(() => shopIncome(store.state))
 const spent = computed(() => shopSpent(store.state))
 const balance = computed(() => shopBalance(store.state))
+const budgetTotal = computed(() => shopBudgetTotal(store.state))
 
 const rewards = computed(() => store.state.rewards || [])
 const available = computed(() => rewards.value.filter((r) => statusOf(r).unlocked && statusOf(r).affordable))
@@ -175,6 +182,20 @@ async function onRemove(r) {
   margin: 0;
   font-size: 11.5px;
   line-height: 1.5;
+}
+
+.wallet-budget {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.wallet-budget b {
+  font-size: 15px;
+  color: var(--accent-deep);
 }
 
 .reward-list {

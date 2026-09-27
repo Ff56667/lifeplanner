@@ -6,12 +6,13 @@ import {
   shopIncome,
   shopSpent,
   shopBalance,
+  shopBudgetTotal,
   rewardCoinProgress,
   rewardConditionMet,
   rewardPeriodOk,
   rewardStatus,
 } from '../src/selectors.js'
-import { rarityMeta, conditionLabel, ICON_CHOICES } from '../src/rewardMeta.js'
+import { rarityMeta, conditionLabel, moneyText, ICON_CHOICES } from '../src/rewardMeta.js'
 import ShopView from '../src/views/ShopView.vue'
 import RewardCard from '../src/components/reward/RewardCard.vue'
 import RewardFormModal from '../src/components/reward/RewardFormModal.vue'
@@ -134,13 +135,14 @@ describe('兑换商店：解锁以金币为准 + 时间窗口', () => {
 })
 
 describe('兑换商店：增删改与兑换', () => {
-  it('新增保存全部字段（含图标 / 稀有度 / 预估价位 / 预估购买时间 / 预览 / 日期）', () => {
+  it('新增保存全部字段（含图标 / 稀有度 / 预估预算 / 预估价位 / 预估购买时间 / 预览 / 日期）', () => {
     const from = Date.now()
     const r = store.addReward({
       name: '看一场电影',
       icon: '🎬',
       desc: '周末去影院',
       cost: 120,
+      budget: 80,
       rarity: 'epic',
       priceTier: '¥80 左右',
       buyTime: '下个月发工资后',
@@ -155,6 +157,7 @@ describe('兑换商店：增删改与兑换', () => {
       icon: '🎬',
       desc: '周末去影院',
       cost: 120,
+      budget: 80,
       rarity: 'epic',
       priceTier: '¥80 左右',
       buyTime: '下个月发工资后',
@@ -171,10 +174,11 @@ describe('兑换商店：增删改与兑换', () => {
 
   it('编辑与删除目标', () => {
     const r = store.addReward({ name: '旧名', cost: 10 })
-    store.updateReward(r.id, { name: '新名', cost: 99, rarity: 'legend', priceTier: '¥200 档', buyTime: '年底' })
+    store.updateReward(r.id, { name: '新名', cost: 99, budget: 1288, rarity: 'legend', priceTier: '¥200 档', buyTime: '年底' })
     const updated = store.state.rewards[0]
     expect(updated.name).toBe('新名')
     expect(updated.cost).toBe(99)
+    expect(updated.budget).toBe(1288)
     expect(updated.priceTier).toBe('¥200 档')
     expect(updated.buyTime).toBe('年底')
     expect(rarityMeta(updated.rarity).label).toBe('传说')
@@ -221,6 +225,47 @@ describe('兑换商店：增删改与兑换', () => {
 
   it('不存在的奖励兑换返回 not-found', () => {
     expect(store.redeemReward('nope')).toMatchObject({ ok: false, reason: 'not-found' })
+  })
+})
+
+describe('兑换商店：预估预算', () => {
+  it('预估预算为手动输入的数字，负数/非数字归零，不参与解锁判定', () => {
+    const r = store.addReward({ name: '耳机', cost: 100, budget: 899 })
+    expect(r.budget).toBe(899)
+    store.updateReward(r.id, { budget: -5 })
+    expect(store.state.rewards[0].budget).toBe(0)
+    store.updateReward(r.id, { budget: 'abc' })
+    expect(store.state.rewards[0].budget).toBe(0)
+
+    // 预算不影响解锁：预算再高，金币不够仍锁定；金币够了就能兑换
+    store.updateReward(r.id, { budget: 99999 })
+    expect(rewardStatus(store.state, store.state.rewards[0]).unlocked).toBe(false)
+    expect(rewardStatus(store.state, store.state.rewards[0]).reason).toContain('金币不足')
+    addSessions([100])
+    expect(rewardStatus(store.state, store.state.rewards[0]).unlocked).toBe(true)
+  })
+
+  it('预估预算合计 = 所有奖励金额相加', () => {
+    store.addReward({ name: 'A', cost: 0, budget: 100 })
+    store.addReward({ name: 'B', cost: 0, budget: 250.5 })
+    store.addReward({ name: 'C', cost: 0 })
+    expect(shopBudgetTotal(store.state)).toBe(350.5)
+    expect(moneyText(350.5)).toBe('¥350.50')
+    expect(moneyText(1288)).toBe('¥1,288')
+  })
+
+  it('商店顶部展示预估预算合计，卡片展示每条奖励的预算', async () => {
+    store.addReward({ name: '耳机', cost: 100, budget: 899 })
+    store.addReward({ name: '键盘', cost: 50, budget: 1288 })
+    const w = mount(ShopView)
+    await nextTick()
+    const line = w.find('.wallet-budget')
+    expect(line.exists()).toBe(true)
+    expect(line.text()).toContain('预估预算合计')
+    expect(line.text()).toContain('¥2,187')
+    const card = w.findAll('.reward-card')[0]
+    expect(card.find('.info-chip.budget').text()).toBe('预估预算：¥899')
+    w.unmount()
   })
 })
 
@@ -336,6 +381,11 @@ describe('兑换商店：界面', () => {
     const nameInput = panel.querySelector('input')
     nameInput.value = '自助餐'
     nameInput.dispatchEvent(new Event('input'))
+    // 预估预算（数字）
+    const budgetInput = [...panel.querySelectorAll('input[type="number"]')].find((i) => i.placeholder.includes('120'))
+    expect(budgetInput).toBeTruthy()
+    budgetInput.value = '268'
+    budgetInput.dispatchEvent(new Event('input'))
     // 预估价位 / 预估购买时间
     const texts = [...panel.querySelectorAll('input')].filter((i) => i.placeholder.includes('¥') || i.placeholder.includes('发工资'))
     expect(texts).toHaveLength(2)
@@ -348,7 +398,7 @@ describe('兑换商店：界面', () => {
     saveBtn.click()
     await nextTick()
     expect(store.state.rewards).toHaveLength(1)
-    expect(store.state.rewards[0]).toMatchObject({ name: '自助餐', priceTier: '¥300 档', buyTime: '春节前' })
+    expect(store.state.rewards[0]).toMatchObject({ name: '自助餐', budget: 268, priceTier: '¥300 档', buyTime: '春节前' })
     expect(store.state.rewards[0].icon).toBe(ICON_CHOICES[0])
     w.unmount()
 

@@ -66,7 +66,7 @@ const RELATION_PATCH_KEYS = ['name', 'gender', 'age', 'birthYear', 'birthMonth',
 const GOAL_PATCH_KEYS = ['name', 'desc', 'done', 'year', 'scope', 'index', 'order']
 const FOOD_PATCH_KEYS = ['name', 'category', 'place', 'opened', 'storedAt', 'expireAt', 'imageUrl', 'note', 'status', 'consumedAt', 'discardedAt', 'percent']
 const REWARD_PATCH_KEYS = [
-  'name', 'icon', 'desc', 'cost', 'rarity', 'priceTier', 'buyTime', 'previewImage', 'previewNote',
+  'name', 'icon', 'desc', 'cost', 'budget', 'rarity', 'priceTier', 'buyTime', 'previewImage', 'previewNote',
   'conditionText', 'unlockFrom', 'unlockUntil', 'order',
 ]
 const MEDIA_PATCH_KEYS = [
@@ -1065,6 +1065,7 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     icon = '🎁',
     desc = '',
     cost = 0,
+    budget = 0,
     rarity = 'common',
     priceTier = '',
     buyTime = '',
@@ -1080,6 +1081,7 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
       icon: icon || '🎁',
       desc: desc || '',
       cost: Math.max(0, Math.round(Number(cost) || 0)),
+      budget: Math.max(0, Number(budget) || 0),
       rarity: RARITIES_KEYS.includes(rarity) ? rarity : 'common',
       priceTier: priceTier || '',
       buyTime: buyTime || '',
@@ -1104,6 +1106,7 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     if (!r) return null
     patch(r, p, REWARD_PATCH_KEYS)
     if ('cost' in p) r.cost = Math.max(0, Math.round(Number(p.cost) || 0))
+    if ('budget' in p) r.budget = Math.max(0, Number(p.budget) || 0)
     if ('rarity' in p) r.rarity = RARITIES_KEYS.includes(p.rarity) ? p.rarity : 'common'
     if ('unlockFrom' in p) r.unlockFrom = p.unlockFrom == null ? null : Number(p.unlockFrom)
     if ('unlockUntil' in p) r.unlockUntil = p.unlockUntil == null ? null : Number(p.unlockUntil)

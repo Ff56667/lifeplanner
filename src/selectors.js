@@ -687,6 +687,11 @@ export function shopSpent(state) {
   return (state.rewardRedemptions || []).reduce((a, r) => a + (r.cost || 0), 0)
 }
 
+// 预估预算合计：所有奖励的预估预算（金额）相加，仅作展示记录
+export function shopBudgetTotal(state) {
+  return (state.rewards || []).reduce((a, r) => a + (Number(r.budget) || 0), 0)
+}
+
 // 当前可用金币余额 = 累计产出 − 已兑换消耗
 export function shopBalance(state, nowTs = Date.now()) {
   return Math.max(0, shopIncome(state, nowTs).coins - shopSpent(state))
