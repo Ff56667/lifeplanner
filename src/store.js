@@ -86,7 +86,7 @@ const REWARD_PATCH_KEYS = [
   'conditionText', 'unlockFrom', 'unlockUntil', 'order',
 ]
 const OTHER_BUDGET_PATCH_KEYS = ['name', 'amount', 'note', 'timeHint', 'order']
-const TIME_ITEM_PATCH_KEYS = ['name', 'icon', 'color', 'freq', 'minMin', 'entertainment', 'status', 'startedAt', 'order']
+const TIME_ITEM_PATCH_KEYS = ['name', 'icon', 'color', 'freq', 'minMin', 'entertainment', 'status', 'startedAt', 'projectId', 'order']
 const TIME_ITEM_STATUS = ['doing', 'paused', 'archived']
 const TIME_FREQS = ['daily', 'alternate', 'free']
 const MEDIA_PATCH_KEYS = [
@@ -460,6 +460,10 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     const ids = new Set()
     for (const r of projectRoots) for (const sid of subtreeIds(r.id)) ids.add(sid)
     state.todos = state.todos.filter((t) => !ids.has(t.id))
+    // 同步清理时间事项对该项目的关联
+    for (const it of state.timeItems) {
+      if (it.projectId === id) it.projectId = null
+    }
     // 同步清理其它任务对该项目的「关联」
     for (const t of state.todos) {
       if (Array.isArray(t.projectLinks) && t.projectLinks.includes(id)) {
@@ -1387,7 +1391,7 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
   }
 
   // ---------- 时间板块 ----------
-  function addTimeItem({ name, icon = '⏱', color = '#0EA5E9', freq = 'daily', minMin = 0, entertainment = false, status = 'doing', startedAt = null } = {}) {
+  function addTimeItem({ name, icon = '⏱', color = '#0EA5E9', freq = 'daily', minMin = 0, entertainment = false, status = 'doing', startedAt = null, projectId = null } = {}) {
     const item = {
       id: uid(),
       name,
@@ -1400,6 +1404,8 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
       // 状态：正在进行 / 暂时搁置 / 归档；开始时间可空（空=立即开始）
       status: TIME_ITEM_STATUS.includes(status) ? status : 'doing',
       startedAt: startedAt == null ? null : Number(startedAt),
+      // 关联项目：该事项记录的时长会累计到项目的已投入工作量
+      projectId: projectId || null,
       order: state.timeItems.length,
       createdAt: now(),
     }
@@ -1417,6 +1423,7 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     if ('entertainment' in p) item.entertainment = !!p.entertainment
     if ('status' in p) item.status = TIME_ITEM_STATUS.includes(p.status) ? p.status : 'doing'
     if ('startedAt' in p) item.startedAt = p.startedAt == null ? null : Number(p.startedAt)
+    if ('projectId' in p) item.projectId = p.projectId || null
     scheduleSave()
     return item
   }

@@ -61,6 +61,15 @@
         <p class="muted mini">只设最低时长，没有上限：超过目标也算完成（可以超时）。</p>
       </div>
 
+      <div class="field">
+        <span class="field-label">关联项目（可选）</span>
+        <select v-model="form.projectId" class="select select-sm" data-role="project">
+          <option value="">不关联</option>
+          <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
+        </select>
+        <p class="muted mini">关联后，这个事项记录的时长会自动累计到该项目的已投入工作量。</p>
+      </div>
+
       <div class="row-between opt-row">
         <div class="opt-text">
           <span class="opt-name">娱乐事项</span>
@@ -102,7 +111,8 @@ const statusOptions = [
   { label: '归档', value: 'archived' },
 ]
 
-const empty = () => ({ name: '', icon: '🏋️', color: '#0EA5E9', freq: 'daily', minMin: 0, entertainment: false, status: 'doing', startedAt: null })
+const projects = computed(() => [...(store.state.projects || [])].filter((p) => !p.completed).sort((a, b) => a.name.localeCompare(b.name, 'zh')))
+const empty = () => ({ name: '', icon: '🏋️', color: '#0EA5E9', freq: 'daily', minMin: 0, entertainment: false, status: 'doing', startedAt: null, projectId: '' })
 const form = reactive(empty())
 
 watch(
@@ -119,6 +129,7 @@ watch(
       form.entertainment = !!props.item.entertainment
       form.status = props.item.status || 'doing'
       form.startedAt = props.item.startedAt == null ? null : props.item.startedAt
+      form.projectId = props.item.projectId || ''
     }
   },
   { immediate: true }
@@ -145,6 +156,7 @@ function save() {
     entertainment: !!form.entertainment,
     status: form.status,
     startedAt: form.startedAt,
+    projectId: form.projectId || null,
   }
   if (props.item) store.updateTimeItem(props.item.id, payload)
   else store.addTimeItem(payload)

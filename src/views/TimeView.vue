@@ -109,6 +109,15 @@
                   娱乐
                 </button>
                 <span class="t-freq muted mini">{{ freqLabel(it.freq) }}</span>
+                <button
+                  v-if="projectOf(it)"
+                  type="button"
+                  class="t-proj"
+                  :title="`时长会累计到项目「${projectOf(it).name}」`"
+                  @click.stop="router.push(`/projects/${projectOf(it).id}`)"
+                >
+                  {{ projectOf(it).name }}
+                </button>
               </div>
               <div class="row gap6 t-meta">
                 <span class="t-min" :class="stat(it).state">{{ fmtMinutes(stat(it).min) }}</span>
@@ -152,6 +161,7 @@
 
 <script setup>
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import Icon from '../components/ui/Icon.vue'
 import SegControl from '../components/ui/SegControl.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
@@ -165,6 +175,8 @@ import { timeDayTotals, timeRangePlan, timeItemStats, timeMonthMatrix, dayStatus
 import { freqLabel, fmtMinutes } from '../timeMeta.js'
 import { fmtDate, startOfDayTs } from '../utils/date.js'
 import { showToast } from '../ui.js'
+
+const router = useRouter()
 
 // 进入即定位到「1 天」
 const days = ref(1)
@@ -237,6 +249,10 @@ function itemStyle(it) {
     background: `${it.color}14`,
     borderLeft: `3px solid ${it.color}`,
   }
+}
+
+function projectOf(it) {
+  return it.projectId ? store.state.projects.find((p) => p.id === it.projectId) || null : null
 }
 
 function stat(it) {
@@ -522,6 +538,20 @@ function pickDay(dayTs) {
 .t-name {
   font-size: 14.5px;
   font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.t-proj {
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent-deep);
+  font-size: 10.5px;
+  font-weight: 700;
+  max-width: 8em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

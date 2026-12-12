@@ -30,6 +30,7 @@
       <div class="meta-row row gap12 wrap">
         <span class="muted">{{ progressText }}</span>
         <span v-if="project.totalWorkload > 0 && project.progressMode !== 'hours'" class="muted">总工作量 {{ project.totalWorkload }}{{ project.workloadUnit }}</span>
+        <span v-if="stats.loggedHours > 0" class="muted">时间投入 {{ fmtWork(stats.loggedHours) }} 小时</span>
         <span v-if="project.deadline" class="due-text" :class="{ late: isOverdue }">{{ deadlineText(project.deadline) }}</span>
         <TagChips :tag-ids="project.tagIds" />
         <button v-if="bpChips.length" type="button" class="bp-chip" @click="router.push('/blueprints')">
@@ -185,6 +186,7 @@ import {
   projectById,
   projectOverdue,
   projectProgressText,
+  fmtWork,
   todoOverdue,
   tagsOf,
 } from '../selectors.js'

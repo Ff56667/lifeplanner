@@ -202,6 +202,14 @@ export function projectTodos(state, projectId) {
   return state.todos.filter((t) => t.projectId === projectId && !t.canceled)
 }
 
+// 时间事项累计到该项目的分钟数（按记录实时统计，删记录/改关联都会自动跟随）
+export function projectLoggedMinutes(state, projectId) {
+  if (!projectId) return 0
+  const linked = new Set((state.timeItems || []).filter((i) => i.projectId === projectId).map((i) => i.id))
+  if (!linked.size) return 0
+  return (state.timeLogs || []).reduce((a, l) => a + (linked.has(l.itemId) ? Number(l.minutes) || 0 : 0), 0)
+}
+
 export function projectStats(state, projectId) {
   const proj = projectById(state, projectId)
   const projectTodosList = projectTodos(state, projectId)
@@ -209,9 +217,11 @@ export function projectStats(state, projectId) {
   const done = doneList.length
   const total = projectTodosList.length
   const mode = proj && proj.progressMode === 'hours' ? 'hours' : 'count'
+  // 时间事项关联该项目后，记录的时长折算成小时计入已投入工作量
+  const loggedHours = Math.round((projectLoggedMinutes(state, projectId) / 60) * 10) / 10
   if (mode === 'hours') {
     const totalWork = Math.max(0, Number(proj.totalWorkload) || 0)
-    const doneWork = doneList.reduce((a, t) => a + (Number(t.estimatedHours) || 0), 0)
+    const doneWork = doneList.reduce((a, t) => a + (Number(t.estimatedHours) || 0), 0) + loggedHours
     const pct =
       totalWork > 0
         ? Math.min(100, Math.round((doneWork / totalWork) * 100))
@@ -219,14 +229,14 @@ export function projectStats(state, projectId) {
           ? Math.min(100, Math.round((done / total) * 100))
           : 0
     const allDone = totalWork > 0 ? doneWork >= totalWork : total > 0 && done === total
-    return { total, done, pct, allDone, mode, doneWork, totalWork, unit: proj.workloadUnit || '小时', planTotal: 0, denom: totalWork }
+    return { total, done, pct, allDone, mode, doneWork, totalWork, loggedHours, unit: proj.workloadUnit || '小时', planTotal: 0, denom: totalWork }
   }
   // 按任务数量统计：分母 = 用户预设的任务总量；未设置时回退为当前已建任务数
   const planTotal = Math.max(0, Number(proj && proj.totalWorkload) || 0)
   const denom = planTotal > 0 ? planTotal : total
   const pct = denom ? Math.min(100, Math.round((done / denom) * 100)) : 0
   const allDone = denom > 0 && done >= denom
-  return { total, done, pct, allDone, mode, doneWork: 0, totalWork: 0, unit: '', planTotal, denom }
+  return { total, done, pct, allDone, mode, doneWork: 0, totalWork: 0, loggedHours, unit: '', planTotal, denom }
 }
 
 export function fmtWork(n) {

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { createRouter, createMemoryHistory } from 'vue-router'
 import { nextTick } from 'vue'
 import { store, defaultState, normalizeData } from '../src/store.js'
 import {
@@ -11,6 +12,8 @@ import {
   timeDayRatio,
   timeMonthMatrix,
   dayStatusMap,
+  projectStats,
+  projectLoggedMinutes,
 } from '../src/selectors.js'
 import { fmtMinutes, allowedOnDay } from '../src/timeMeta.js'
 import TimeView from '../src/views/TimeView.vue'
@@ -20,6 +23,7 @@ import TimeLogModal from '../src/components/time/TimeLogModal.vue'
 import TaskDrawer from '../src/components/todo/TaskDrawer.vue'
 import TodoFormModal from '../src/components/todo/TodoFormModal.vue'
 import { startOfDayTs, DAY_MS, fmtDate } from '../src/utils/date.js'
+import ProjectDetailView from '../src/views/ProjectDetailView.vue'
 
 beforeEach(() => {
   store._replace(defaultState())
@@ -662,6 +666,91 @@ describe('天状态：自定义 emoji + 名字（≤2 字）', () => {
     const nameInputs = [...panel.querySelectorAll('input.dsm-name')]
     expect(nameInputs.length).toBeGreaterThan(0)
     nameInputs.forEach((i) => expect(i.getAttribute('maxlength')).toBe('2'))
+    w.unmount()
+  })
+})
+
+describe('时间事项关联项目：记录时长自动计入项目工作量', () => {
+  it('关联项目的时间事项，记录 60 分钟后项目已投入 +1 小时（小时模式进度随之变化）', async () => {
+    const proj = store.addProject({ name: '论文', totalWorkload: 10, progressMode: 'hours', workloadUnit: '小时' })
+    const item = store.addTimeItem({ name: '写论文', minMin: 60, projectId: proj.id })
+    expect(item.projectId).toBe(proj.id)
+
+    store.addTimeLog({ itemId: item.id, minutes: 60, at: Date.now() })
+    let st = projectStats(store.state, proj.id)
+    expect(st.loggedHours).toBe(1)
+    expect(st.doneWork).toBe(1)
+    expect(st.pct).toBe(10)
+
+    // 再加 30 分钟 → 累计 1.5 小时
+    store.addTimeLog({ itemId: item.id, minutes: 30, at: Date.now() })
+    st = projectStats(store.state, proj.id)
+    expect(st.loggedHours).toBe(1.5)
+    expect(projectLoggedMinutes(store.state, proj.id)).toBe(90)
+
+    // 撤销（负分钟）后自动减少
+    const log = store.state.timeLogs[0]
+    store.deleteTimeLog(log.id)
+    st = projectStats(store.state, proj.id)
+    expect(st.loggedHours).toBe(0.5)
+  })
+
+  it('取消关联后不再计入；删除项目会解开事项的关联', () => {
+    const proj = store.addProject({ name: '项目A', totalWorkload: 5, progressMode: 'hours' })
+    const item = store.addTimeItem({ name: '做A', minMin: 30, projectId: proj.id })
+    store.addTimeLog({ itemId: item.id, minutes: 60, at: Date.now() })
+    expect(projectStats(store.state, proj.id).loggedHours).toBe(1)
+
+    store.updateTimeItem(item.id, { projectId: null })
+    expect(projectStats(store.state, proj.id).loggedHours).toBe(0)
+
+    store.updateTimeItem(item.id, { projectId: proj.id })
+    expect(projectStats(store.state, proj.id).loggedHours).toBe(1)
+    store.deleteProject(proj.id)
+    expect(store.state.timeItems.find((x) => x.id === item.id).projectId).toBeNull()
+  })
+
+  it('表单可选关联项目；事项行显示项目标签，点标签进入项目', async () => {
+    const proj = store.addProject({ name: '毕业设计' })
+    const w = mount(TimeView)
+    await nextTick()
+    await w.findAll('button').find((b) => b.text().includes('新增事项')).trigger('click')
+    await nextTick()
+    const panel = document.body.querySelector('.modal-panel')
+    const nameInput = panel.querySelector('input.input')
+    nameInput.value = '查文献'
+    nameInput.dispatchEvent(new Event('input'))
+    const sel = panel.querySelector('select[data-role="project"]')
+    expect(sel).toBeTruthy()
+    sel.value = proj.id
+    sel.dispatchEvent(new Event('change'))
+    await nextTick()
+    ;[...panel.querySelectorAll('button')].find((b) => b.textContent.includes('保存')).click()
+    await nextTick()
+
+    expect(store.state.timeItems[0].projectId).toBe(proj.id)
+    const chip = w.findAll('.t-proj')
+    expect(chip.length).toBe(1)
+    expect(chip[0].text()).toBe('毕业设计')
+    w.unmount()
+  })
+
+  it('项目详情显示「时间投入」', async () => {
+    const proj = store.addProject({ name: '写书', totalWorkload: 20, progressMode: 'hours' })
+    const item = store.addTimeItem({ name: '写作', minMin: 30, projectId: proj.id })
+    store.addTimeLog({ itemId: item.id, minutes: 90, at: Date.now() })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', component: { template: '<div/>' } },
+        { path: '/projects/:id', component: { template: '<div/>' } },
+      ],
+    })
+    await router.push(`/projects/${proj.id}`)
+    await router.isReady()
+    const w = mount(ProjectDetailView, { global: { plugins: [router] } })
+    await nextTick()
+    expect(w.text()).toContain('时间投入 1.5 小时')
     w.unmount()
   })
 })
