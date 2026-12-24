@@ -699,7 +699,7 @@ describe('项目板块：进度条模板卡片', () => {
     await nextTick()
 
     const card = w.findAll('.p-card').find((c) => c.text().includes('跑步打卡'))
-    const steps = card.findAll('.bar-step')
+    const steps = card.findAll('.bar-step:not(.bar-step-text)')
     expect(steps).toHaveLength(2)
     await steps[1].trigger('click') // ＋
     await nextTick()
@@ -713,7 +713,52 @@ describe('项目板块：进度条模板卡片', () => {
     // 不会减到负数
     store.updateProject(p.id, { progressDone: 0 })
     await nextTick()
-    await card.findAll('.bar-step')[0].trigger('click')
+    await card.findAll('.bar-step:not(.bar-step-text)')[0].trigger('click')
+    await nextTick()
+    expect(store.state.projects.find((x) => x.id === p.id).progressDone).toBe(0)
+    w.unmount()
+  })
+
+  it('卡片上「自定义」可输入任意增加量（按小时模板给 0.5/1/2 快捷项，也支持负数减少）', async () => {
+    const router = stubRouter([
+      { path: '/projects', component: { template: '<div/>' } },
+      { path: '/projects/:id', component: { template: '<div/>' } },
+    ])
+    await router.push('/projects')
+    await router.isReady()
+    const p = store.addProject({ name: '学英语', template: 'bar', category: 'study', progressMode: 'hours', totalWorkload: 10, workloadUnit: '小时', progressDone: 2 })
+    const w = mount(ProjectsView, { global: { plugins: [router] } })
+    await nextTick()
+
+    const card = w.findAll('.p-card').find((c) => c.text().includes('学英语'))
+    await card.find('.bar-step-text').trigger('click')
+    await nextTick()
+    const panel = document.body.querySelector('.modal-panel')
+    expect(panel).toBeTruthy()
+    expect(panel.textContent).toContain('已完成 2 / 10 小时')
+    // 小时模板的快捷项：+0.5 / +1 / +2 / -0.5
+    const chips = [...panel.querySelectorAll('.be-chip')].map((b) => b.textContent.trim())
+    expect(chips).toEqual(['+0.5 小时', '+1 小时', '+2 小时', '−0.5 小时'])
+
+    // 直接输入 1.5 小时
+    const input = panel.querySelector('.be-input')
+    input.value = '1.5'
+    input.dispatchEvent(new Event('input'))
+    await nextTick()
+    ;[...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === '确定').click()
+    await nextTick()
+    expect(store.state.projects.find((x) => x.id === p.id).progressDone).toBe(3.5)
+    expect(card.find('.bar-pct').text()).toBe('35%')
+
+    // 负数 = 减少
+    await card.find('.bar-step-text').trigger('click')
+    await nextTick()
+    const panel2 = document.body.querySelector('.modal-panel')
+    const input2 = panel2.querySelector('.be-input')
+    input2.value = '-3.5'
+    input2.dispatchEvent(new Event('input'))
+    await nextTick()
+    ;[...panel2.querySelectorAll('button')].find((b) => b.textContent.trim() === '确定').click()
     await nextTick()
     expect(store.state.projects.find((x) => x.id === p.id).progressDone).toBe(0)
     w.unmount()

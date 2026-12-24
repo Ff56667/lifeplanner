@@ -75,6 +75,14 @@
                     title="增加 1"
                     @click.stop="stepBar(p, 1)"
                   >＋</span>
+                  <span
+                    role="button"
+                    tabindex="0"
+                    class="bar-step bar-step-text"
+                    aria-label="自定义增加进度"
+                    title="自定义增加进度"
+                    @click.stop="openBarEdit(p)"
+                  >自定义</span>
                 </span>
               </div>
             </div>
@@ -142,6 +150,43 @@
         </div>
       </template>
     </div>
+
+    <BaseModal :open="barEdit.open" :title="'自定义增加进度 · ' + (barEdit.name || '')" @close="barEdit.open = false">
+      <div class="bar-edit">
+        <p class="muted mini">
+          当前：已完成 {{ barEdit.done }} / {{ barEdit.total || '未设' }} {{ barEdit.unit }}
+        </p>
+        <div class="row gap6 wrap">
+          <button
+            v-for="q in barEdit.quicks"
+            :key="'bd' + q"
+            type="button"
+            class="be-chip"
+            :class="{ on: Number(barEdit.delta) === q }"
+            @click="barEdit.delta = q"
+          >
+            +{{ q }} {{ barEdit.unit }}
+          </button>
+          <button
+            type="button"
+            class="be-chip"
+            :class="{ on: Number(barEdit.delta) === -Math.min(...barEdit.quicks) }"
+            @click="barEdit.delta = -Math.min(...barEdit.quicks)"
+          >
+            −{{ Math.min(...barEdit.quicks) }} {{ barEdit.unit }}
+          </button>
+        </div>
+        <div class="row gap6 be-input-row">
+          <span class="field-label">增加数量</span>
+          <input v-model.number="barEdit.delta" type="number" step="0.5" class="input be-input" aria-label="增加数量" />
+          <span class="muted mini">{{ barEdit.unit }}（正数增加，负数减少）</span>
+        </div>
+        <div class="row gap8 end be-actions">
+          <button type="button" class="btn btn-outline btn-sm" @click="barEdit.open = false">取消</button>
+          <button type="button" class="btn btn-primary btn-sm" @click="applyBarEdit">确定</button>
+        </div>
+      </div>
+    </BaseModal>
 
     <BaseModal :open="catPick.open" title="调整项目分类" @close="catPick.open = false">
       <div class="cat-pick">
@@ -236,6 +281,39 @@ function jumpTo(letter) {
 
 function statsOf(p) {
   return projectStats(store.state, p.id)
+}
+
+// 自定义增加进度（进度条模板）：正数增加、负数减少
+const barEdit = ref({ open: false, id: null, name: '', done: 0, total: 0, unit: '个', delta: 1, quicks: [1, 2, 5] })
+
+function openBarEdit(p) {
+  const st = statsOf(p)
+  const mode = p.progressMode === 'hours' ? 'hours' : 'count'
+  const unit = p.workloadUnit || (mode === 'hours' ? '小时' : '个')
+  const quicks = mode === 'hours' ? [0.5, 1, 2] : [1, 2, 5]
+  barEdit.value = {
+    open: true,
+    id: p.id,
+    name: p.name,
+    done: st.progressDone || 0,
+    total: st.barTotal || 0,
+    unit,
+    delta: quicks[0],
+    quicks,
+  }
+}
+
+function applyBarEdit() {
+  const e = barEdit.value
+  const delta = Number(e.delta) || 0
+  if (!e.id || !delta) {
+    showToast('请填写要增加的数量', 'err')
+    return
+  }
+  const next = Math.max(0, Math.round(((Number(e.done) || 0) + delta) * 100) / 100)
+  store.updateProject(e.id, { progressDone: next })
+  showToast(delta > 0 ? `已增加 ${delta} ${e.unit}` : `已减少 ${-delta} ${e.unit}`)
+  barEdit.value.open = false
 }
 
 // 卡片上直接加减进度（进度条模板）
@@ -540,6 +618,48 @@ function openCreate() {
   border: 1px solid color-mix(in srgb, var(--primary-deep) 45%, var(--line));
   cursor: pointer;
   user-select: none;
+}
+
+.bar-step-text {
+  width: auto;
+  padding: 0 7px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.bar-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.be-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text-dim);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.be-chip.on {
+  border-color: var(--primary-deep);
+  color: var(--primary-deep);
+  background: color-mix(in srgb, var(--primary) 25%, var(--card));
+}
+
+.be-input-row {
+  align-items: center;
+}
+
+.be-input {
+  width: 96px;
+  text-align: center;
+}
+
+.be-actions {
+  justify-content: flex-end;
 }
 
 .bar-step:active {
