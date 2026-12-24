@@ -70,7 +70,9 @@ export function defaultState() {
 }
 
 const TODO_PATCH_KEYS = ['title', 'note', 'timeType', 'startAt', 'endAt', 'tagIds', 'parentId', 'recurrence', 'priority', 'projectId', 'estimatedHours', 'onHome', 'snoozeUntil', 'canceled', 'canceledAt', 'fleeting', 'projectLinks']
-const PROJECT_PATCH_KEYS = ['name', 'desc', 'totalWorkload', 'workloadUnit', 'deadline', 'tagIds', 'completed', 'completedAt', 'progressMode', 'category', 'onHome']
+const PROJECT_PATCH_KEYS = ['name', 'desc', 'totalWorkload', 'workloadUnit', 'deadline', 'tagIds', 'completed', 'completedAt', 'progressMode', 'category', 'onHome', 'template', 'progressDone']
+// 项目模板：standard = 标准（任务驱动进度）；bar = 项目进度条（手动推进，不能添加任务）
+export const PROJECT_TEMPLATES = ['standard', 'bar']
 const CHECKIN_PATCH_KEYS = ['name', 'unit', 'dailyTargetCount', 'fixedDurationMin', 'startDate', 'endDate', 'rule', 'countUnlimited', 'archived', 'archivedAt']
 // 最多可置顶的打卡数量
 export const MAX_PINNED_CHECKINS = 3
@@ -423,10 +425,12 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
   }
 
   // ---------- 项目 ----------
-  function addProject({ name, desc = '', totalWorkload = 0, workloadUnit = '小时', deadline = null, tagIds = [], progressMode = 'count', category = null, onHome = true } = {}) {
+  function addProject({ name, desc = '', totalWorkload = 0, workloadUnit = '小时', deadline = null, tagIds = [], progressMode = 'count', category = null, onHome = true, template = 'standard', progressDone = 0 } = {}) {
     const p = {
       id: uid(),
       name,
+      template: PROJECT_TEMPLATES.includes(template) ? template : 'standard',
+      progressDone: Math.max(0, Number(progressDone) || 0),
       onHome: onHome !== false,
       category: category || 'project',
       desc,
@@ -449,6 +453,9 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     const proj = state.projects.find((x) => x.id === id)
     if (!proj) return null
     patch(proj, p, PROJECT_PATCH_KEYS)
+    if ('template' in p) proj.template = PROJECT_TEMPLATES.includes(p.template) ? p.template : 'standard'
+    if ('progressDone' in p) proj.progressDone = Math.max(0, Number(p.progressDone) || 0)
+    if ('totalWorkload' in p) proj.totalWorkload = Math.max(0, Number(p.totalWorkload) || 0)
     scheduleSave()
     return proj
   }

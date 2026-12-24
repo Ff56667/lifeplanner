@@ -10,6 +10,18 @@
       <SegControl v-model="form.category" :options="catOptions" />
     </div>
 
+    <div class="field">
+      <span class="field-label">模板</span>
+      <SegControl
+        v-model="form.template"
+        :options="[{ label: '标准项目', value: 'standard' }, { label: '项目进度条', value: 'bar' }]"
+      />
+      <p v-if="form.template === 'bar'" class="muted rule-tip">
+        简化的进度条项目：只有一条手动推进的进度，不能添加任务。分类、首页展示、总量、标签、截止日期照常可用。
+      </p>
+    </div>
+
+
     <div class="row-between">
       <span class="field-label" style="margin: 0">在首页「项目进度」显示</span>
       <Switch :model-value="form.onHome !== false" @update:model-value="form.onHome = $event" />
@@ -104,6 +116,7 @@ function buildForm(src) {
     deadline: src ? src.deadline : null,
     tagIds: src ? [...(src.tagIds || [])] : [],
     progressMode: src ? src.progressMode || 'count' : 'count',
+    template: src && src.template === 'bar' ? 'bar' : 'standard',
   }
 }
 
@@ -130,7 +143,12 @@ function save() {
     err.value = '请填写项目名称'
     return
   }
+  if (form.value.template === 'bar' && !(Number(form.value.totalWorkload) > 0)) {
+    err.value = form.value.progressMode === 'hours' ? '请填写总工作量（小时）' : '请填写总任务数（总量）'
+    return
+  }
   const payload = {
+    template: form.value.template,
     name,
     category: form.value.category,
     onHome: form.value.onHome !== false,

@@ -50,9 +50,9 @@ describe('ProjectFormModal', () => {
     const w = mount(ProjectFormModal)
     await w.find('input.input').setValue('外包项目')
     const segs = w.findAll('.seg-item')
-    // 分类 3 项 + 进度规则 2 项 = 5（类型已移除）
-    expect(segs).toHaveLength(5)
-    await segs[4].trigger('click') // 进度规则第二项
+    // 分类 3 项 + 进度规则 2 项 + 模板 2 项 = 7
+    expect(segs).toHaveLength(7)
+    await segs[6].trigger('click') // 进度规则第二项（分类 3 + 模板 2 之后）
     await w.find('.btn-primary').trigger('click')
     expect(store.state.projects[0].progressMode).toBe('hours')
   })
@@ -114,7 +114,7 @@ describe('项目编辑面板：二次修改与实时生效', () => {
     // 面板内二次修改并保存 → 实时写入
     await w.find('input.input').setValue('第三次修改')
     const segs = w.findAll('.seg-item')
-    await segs[4].trigger('click') // 进度规则第二项 = 按预计时长统计
+    await segs[6].trigger('click') // 进度规则第二项（分类 3 + 模板 2 之后） = 按预计时长统计
     await w.find('.btn-primary').trigger('click')
     expect(store.state.projects[0].name).toBe('第三次修改')
     expect(store.state.projects[0].progressMode).toBe('hours')
@@ -559,5 +559,102 @@ describe('项目详情：关联任务与清理', () => {
     // 删除项目 → 任务上的关联被清理
     store.deleteProject(p.id)
     expect(store.state.todos.find((x) => x.id === t.id).projectLinks).toEqual([])
+  })
+})
+
+describe('项目进度条模板（bar）', () => {
+  function mountDetail(projectId) {
+    const router = stubRouter([{ path: '/projects/:id', component: { template: '<div/>' } }, { path: '/projects', component: { template: '<div/>' } }])
+    return { router, projectId }
+  }
+  async function openDetail(projectId) {
+    const { router } = mountDetail(projectId)
+    await router.push(`/projects/${projectId}`)
+    await router.isReady()
+    return mount(ProjectDetailView, { global: { plugins: [router] } })
+  }
+
+  it('总量 + 已完成量 → 百分比与进度文本', () => {
+    const p = store.addProject({ name: '减肥', template: 'bar', totalWorkload: 10, workloadUnit: '斤', progressDone: 3 })
+    expect(p.template).toBe('bar')
+    const st = projectStats(store.state, p.id)
+    expect(st.pct).toBe(30)
+    expect(st.allDone).toBe(false)
+    expect(projectProgressText(store.state, p.id)).toBe('3/10 斤')
+
+    store.updateProject(p.id, { progressDone: 10 })
+    expect(projectStats(store.state, p.id).pct).toBe(100)
+    expect(projectStats(store.state, p.id).allDone).toBe(true)
+    // 负数会被夹到 0
+    store.updateProject(p.id, { progressDone: -5 })
+    expect(store.state.projects[0].progressDone).toBe(0)
+  })
+
+  it('按预计时长统计时总量单位为小时', () => {
+    const p = store.addProject({ name: '写剧本', template: 'bar', progressMode: 'hours', totalWorkload: 20, progressDone: 5 })
+    expect(projectStats(store.state, p.id).pct).toBe(25)
+    expect(projectProgressText(store.state, p.id)).toBe('5/20 小时')
+  })
+
+  it('表单可选「项目进度条」模板：必须填总量，保存后 template=bar', async () => {
+    const w = mount(ProjectFormModal)
+    await w.find('input.input').setValue('每天跑步')
+    const segs = w.findAll('.seg-item')
+    await segs[4].trigger('click') // 模板第二项 = 项目进度条
+    await w.find('.btn-primary').trigger('click')
+    expect(w.text()).toContain('请填写总任务数（总量）')
+    expect(store.state.projects).toHaveLength(0)
+    // 填总量后可保存
+    const numInput = w.find('input[type="number"]')
+    numInput.element.value = '30'
+    await numInput.trigger('input')
+    await w.find('.btn-primary').trigger('click')
+    expect(store.state.projects).toHaveLength(1)
+    expect(store.state.projects[0].template).toBe('bar')
+    expect(store.state.projects[0].totalWorkload).toBe(30)
+  })
+
+  it('详情页：没有任务区与新建任务按钮；点「＋ / − / 清零 / 完成」手动推进进度', async () => {
+    const p = store.addProject({ name: '读书', template: 'bar', totalWorkload: 4, workloadUnit: '个', progressDone: 0 })
+    const w = await openDetail(p.id)
+    await nextTick()
+    expect(w.text()).not.toContain('新建任务')
+    expect(w.text()).not.toContain('还没有任务')
+    expect(w.text()).toContain('已完成 / 共 4 个')
+
+    await w.find('.bar-btn').trigger('click') // − 不会变负
+    expect(store.state.projects[0].progressDone).toBe(0)
+
+    const plusBtn = w.findAll('.bar-btn')[1]
+    await plusBtn.trigger('click')
+    await nextTick()
+    expect(store.state.projects[0].progressDone).toBe(1)
+    expect(w.text()).toContain('25%')
+
+    await w.find('.bar-input').setValue(3)
+    await w.find('.bar-input').trigger('change')
+    await nextTick()
+    expect(store.state.projects[0].progressDone).toBe(3)
+    expect(w.text()).toContain('75%')
+
+    await w.findAll('button').find((b) => b.text() === '完成').trigger('click')
+    await nextTick()
+    expect(store.state.projects[0].progressDone).toBe(4)
+    expect(w.text()).toContain('100%')
+
+    await w.findAll('button').find((b) => b.text() === '清零').trigger('click')
+    await nextTick()
+    expect(store.state.projects[0].progressDone).toBe(0)
+    w.unmount()
+  })
+
+  it('进度条项目不出现在待办表单的「归属 / 关联项目」选项里', async () => {
+    store.addProject({ name: '标准项目' })
+    store.addProject({ name: '进度条项目', template: 'bar', totalWorkload: 5 })
+    const w = mount(TodoFormModal)
+    const opts = [...w.findAll('option')].map((o) => o.text())
+    expect(opts.some((t) => t.includes('标准项目'))).toBe(true)
+    expect(opts.some((t) => t.includes('进度条项目'))).toBe(false)
+    w.unmount()
   })
 })

@@ -43,8 +43,33 @@
         <ProgressBar :value="stats.pct" />
         <span class="pct">{{ stats.pct }}%</span>
       </div>
+
+      <!-- 项目进度条模板：手动推进完成度，没有任务 -->
+      <div v-if="isBar" class="bar-box">
+        <div class="row gap6 bar-ctrl">
+          <button type="button" class="btn btn-outline btn-sm bar-btn" title="减少" @click="stepBar(-1)">−</button>
+          <input
+            v-model.number="barInput"
+            type="number"
+            min="0"
+            :max="stats.barTotal || undefined"
+            step="1"
+            class="input bar-input"
+            aria-label="已完成量"
+            @change="setBar(barInput)"
+          />
+          <button type="button" class="btn btn-outline btn-sm bar-btn" title="增加" @click="stepBar(1)">＋</button>
+          <span class="muted mini bar-total">已完成 / 共 {{ barTotalText }}</span>
+        </div>
+        <div class="row gap6 wrap">
+          <button type="button" class="btn btn-outline btn-sm" @click="setBar(0)">清零</button>
+          <button type="button" class="btn btn-outline btn-sm" :disabled="!stats.barTotal" @click="setBar(stats.barTotal)">完成</button>
+          <span class="muted mini">进度条项目：只手动推进进度，不添加任务。</span>
+        </div>
+      </div>
     </header>
 
+    <template v-if="!isBar">
     <div class="toolbar card">
       <div class="row-between wrap gap8">
         <SegControl :model-value="viewMode" :options="viewOptions" @update:model-value="viewMode = $event" />
@@ -137,6 +162,8 @@
       </div>
     </div>
 
+    </template>
+
     <section v-if="linkedTasks.length" class="card linked-card">
       <h3 class="sec-title">关联任务（{{ linkedTasks.length }}）</h3>
       <div class="linked-list">
@@ -176,7 +203,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { store } from '../store.js'
 import {
@@ -223,6 +250,27 @@ function openSchedule(t) {
   scheduleId.value = t.id
 }
 const stats = computed(() => (project.value ? projectStats(store.state, project.value.id) : { done: 0, total: 0, pct: 0, allDone: false }))
+const isBar = computed(() => !!project.value && project.value.template === 'bar')
+const barInput = ref(0)
+const barTotalText = computed(() => (stats.value.barTotal ? `${stats.value.barTotal} ${stats.value.unit}` : '未设总量'))
+watch(
+  () => [project.value && project.value.id, stats.value.progressDone],
+  () => {
+    barInput.value = stats.value.progressDone || 0
+  },
+  { immediate: true }
+)
+
+function setBar(v) {
+  if (!project.value) return
+  const n = Math.max(0, Number(v) || 0)
+  store.updateProject(project.value.id, { progressDone: n })
+  barInput.value = n
+}
+
+function stepBar(delta) {
+  setBar(Math.max(0, stats.value.progressDone + delta))
+}
 const progressText = computed(() => (project.value ? projectProgressText(store.state, project.value.id) : ''))
 const isOverdue = computed(() => (project.value ? projectOverdue(project.value, Date.now()) : false))
 
@@ -423,6 +471,35 @@ async function doDelete() {
 
 .due-text.late {
   color: var(--danger);
+}
+
+.bar-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+
+.bar-ctrl {
+  align-items: center;
+}
+
+.bar-btn {
+  width: 34px;
+  padding-left: 0;
+  padding-right: 0;
+  justify-content: center;
+}
+
+.bar-input {
+  width: 96px;
+  text-align: center;
+}
+
+.bar-total {
+  font-weight: 700;
 }
 
 .progress-row {

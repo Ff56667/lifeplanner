@@ -13,17 +13,17 @@
       <span class="field-label">归属</span>
       <select v-model="form.parentChoice" class="select">
         <option value="none">作为主任务</option>
-        <option v-for="p in store.state.projects" :key="'p' + p.id" :value="'p:' + p.id">项目：{{ p.name }}</option>
+        <option v-for="p in taskProjects" :key="'p' + p.id" :value="'p:' + p.id">项目：{{ p.name }}</option>
         <option v-for="opt in parentOptions" :key="'t' + opt.id" :value="'t:' + opt.id">{{ opt.prefix }}{{ opt.title }}</option>
       </select>
     </div>
 
-    <div v-if="store.state.projects.length" class="field">
+    <div v-if="taskProjects.length" class="field">
       <span class="field-label">关联项目（可多选，只做引用，不改变归属）</span>
       <select class="select" :value="''" @change="onLinkAdd($event)">
         <option value="">＋ 选择一个项目建立关联</option>
         <option
-          v-for="p in store.state.projects"
+          v-for="p in taskProjects"
           :key="'pl' + p.id"
           :value="p.id"
           :disabled="form.projectLinks.includes(p.id)"
@@ -135,6 +135,9 @@ function initForm() {
 }
 
 const form = ref(initForm())
+
+// 进度条项目只手动推进进度，不能加任务：不出现在归属 / 关联项目的选项里
+const taskProjects = computed(() => (store.state.projects || []).filter((p) => p.template !== 'bar'))
 const err = ref('')
 
 // 表单里改选「所属项目」时，若还没选过标签，则默认带入该项目的标签

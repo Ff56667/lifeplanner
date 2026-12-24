@@ -212,13 +212,35 @@ export function projectLoggedMinutes(state, projectId) {
 
 export function projectStats(state, projectId) {
   const proj = projectById(state, projectId)
+  const loggedHours = Math.round((projectLoggedMinutes(state, projectId) / 60) * 10) / 10
+  // 项目进度条模板：不依赖任务，进度由用户手动推进「已完成量 ÷ 总量」
+  if (proj && proj.template === 'bar') {
+    const mode = proj.progressMode === 'hours' ? 'hours' : 'count'
+    const barTotal = Math.max(0, Number(proj.totalWorkload) || 0)
+    const progressDone = Math.max(0, Number(proj.progressDone) || 0)
+    const pct = barTotal > 0 ? Math.min(100, Math.round((progressDone / barTotal) * 100)) : 0
+    return {
+      total: 0,
+      done: 0,
+      pct,
+      allDone: barTotal > 0 && progressDone >= barTotal,
+      mode,
+      doneWork: 0,
+      totalWork: 0,
+      loggedHours,
+      unit: proj.workloadUnit || (mode === 'hours' ? '小时' : '个'),
+      planTotal: 0,
+      denom: barTotal,
+      template: 'bar',
+      progressDone,
+      barTotal,
+    }
+  }
   const projectTodosList = projectTodos(state, projectId)
   const doneList = projectTodosList.filter((t) => t.completed)
   const done = doneList.length
   const total = projectTodosList.length
   const mode = proj && proj.progressMode === 'hours' ? 'hours' : 'count'
-  // 时间事项关联该项目后，记录的时长折算成小时计入已投入工作量
-  const loggedHours = Math.round((projectLoggedMinutes(state, projectId) / 60) * 10) / 10
   if (mode === 'hours') {
     const totalWork = Math.max(0, Number(proj.totalWorkload) || 0)
     const doneWork = doneList.reduce((a, t) => a + (Number(t.estimatedHours) || 0), 0) + loggedHours
@@ -244,8 +266,16 @@ export function fmtWork(n) {
   return Number.isInteger(v) ? String(v) : v.toFixed(1)
 }
 
+export function isBarProject(proj) {
+  return !!proj && proj.template === 'bar'
+}
+
 export function projectProgressText(state, projectId) {
   const st = projectStats(state, projectId)
+  if (st.template === 'bar') {
+    if (!st.barTotal) return '未设总量'
+    return `${fmtWork(st.progressDone)}/${fmtWork(st.barTotal)} ${st.unit}`
+  }
   if (st.mode === 'hours') return `${fmtWork(st.doneWork)}/${fmtWork(st.totalWork)} ${st.unit}`
   if (st.planTotal > 0) return `${st.done}/${st.planTotal} 任务`
   return `${st.done}/${st.total} 子任务`
