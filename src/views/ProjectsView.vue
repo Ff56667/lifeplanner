@@ -21,7 +21,14 @@
               <span class="muted mini idx-count">{{ g.items.length }} 个</span>
             </h4>
             <div class="grid">
-        <button v-for="p in g.items" :key="p.id" type="button" class="p-card card" @click="router.push(`/projects/${p.id}`)">
+        <button
+          v-for="p in g.items"
+          :key="p.id"
+          type="button"
+          class="p-card card"
+          :class="{ 'bar-card': p.template === 'bar' }"
+          @click="router.push(`/projects/${p.id}`)"
+        >
           <div class="p-head">
             <button
               type="button"
@@ -38,16 +45,32 @@
           <p v-if="p.desc" class="p-desc desc-clamp" :title="p.desc">{{ p.desc }}</p>
           <div class="row gap8 meta-row">
             <span class="muted">{{ progressTextOf(p) }}</span>
-            <span v-if="p.totalWorkload > 0" class="muted">{{ p.totalWorkload }}{{ p.workloadUnit }}</span>
+            <span v-if="p.totalWorkload > 0 && p.template !== 'bar'" class="muted">{{ p.totalWorkload }}{{ p.workloadUnit }}</span>
             <span v-if="p.deadline" class="due" :class="{ soon: isSoon(p) }">{{ deadlineText(p.deadline) }}</span>
           </div>
-          <div class="prog-slot">
-            <ProgressBar :value="statsOf(p).pct" />
-          </div>
-          <div class="p-foot row-between">
-            <span class="pct">{{ statsOf(p).pct }}%</span>
-            <TagChips :tag-ids="p.tagIds" />
-          </div>
+
+          <!-- 项目进度条模板：加大、强对比的进度条 -->
+          <template v-if="p.template === 'bar'">
+            <div class="bar-prog">
+              <div class="bar-track" role="progressbar" :aria-valuenow="statsOf(p).pct">
+                <div class="bar-fill" :style="{ width: statsOf(p).pct + '%' }" />
+              </div>
+              <div class="row-between bar-info">
+                <span class="bar-pct">{{ statsOf(p).pct }}%</span>
+                <span class="bar-done">{{ progressTextOf(p) }}</span>
+              </div>
+            </div>
+            <TagChips v-if="p.tagIds && p.tagIds.length" :tag-ids="p.tagIds" />
+          </template>
+          <template v-else>
+            <div class="prog-slot">
+              <ProgressBar :value="statsOf(p).pct" />
+            </div>
+            <div class="p-foot row-between">
+              <span class="pct">{{ statsOf(p).pct }}%</span>
+              <TagChips :tag-ids="p.tagIds" />
+            </div>
+          </template>
         </button>
             </div>
           </section>
@@ -412,6 +435,55 @@ function openCreate() {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+/* 项目进度条模板的卡片：底色和描边更突出，进度条放大 */
+.p-card.bar-card {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--primary) 26%, var(--card)), var(--card) 62%);
+  border: 1px solid color-mix(in srgb, var(--primary-deep) 40%, var(--line));
+  gap: 9px;
+}
+
+.bar-prog {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.bar-track {
+  height: 20px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 18%, transparent);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.22);
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--primary-deep), var(--accent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary-deep) 60%, transparent);
+  transition: width 0.3s ease;
+}
+
+.bar-info {
+  align-items: baseline;
+  gap: 8px;
+}
+
+.bar-pct {
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.5px;
+  color: var(--primary-deep);
+}
+
+.bar-done {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-dim);
 }
 
 .prog-slot {

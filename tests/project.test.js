@@ -658,3 +658,30 @@ describe('项目进度条模板（bar）', () => {
     w.unmount()
   })
 })
+
+describe('项目板块：进度条模板卡片', () => {
+  it('进度条卡片有专属样式与放大的进度条（百分比 + 已完成/总量），标准项目仍是小进度条', async () => {
+    const router = stubRouter([
+      { path: '/projects', component: { template: '<div/>' } },
+      { path: '/projects/:id', component: { template: '<div/>' } },
+    ])
+    await router.push('/projects')
+    await router.isReady()
+    store.addProject({ name: '标准项目', category: 'study' })
+    store.addProject({ name: '跑步打卡', template: 'bar', category: 'study', totalWorkload: 8, workloadUnit: '次', progressDone: 6 })
+    const w = mount(ProjectsView, { global: { plugins: [router] } })
+    await nextTick()
+
+    const cards = w.findAll('.p-card')
+    const barCard = cards.find((c) => c.text().includes('跑步打卡'))
+    const stdCard = cards.find((c) => c.text().includes('标准项目'))
+    expect(barCard.classes()).toContain('bar-card')
+    expect(stdCard.classes()).not.toContain('bar-card')
+    expect(barCard.find('.bar-track').exists()).toBe(true)
+    expect(barCard.find('.bar-fill').attributes('style')).toContain('width: 75%')
+    expect(barCard.find('.bar-pct').text()).toBe('75%')
+    expect(barCard.find('.bar-done').text()).toBe('6/8 次')
+    expect(stdCard.find('.bar-track').exists()).toBe(false)
+    w.unmount()
+  })
+})
