@@ -441,18 +441,38 @@ function openCreate() {
 .p-card.bar-card {
   background: linear-gradient(160deg, color-mix(in srgb, var(--primary) 26%, var(--card)), var(--card) 62%);
   border: 1px solid color-mix(in srgb, var(--primary-deep) 40%, var(--line));
-  gap: 9px;
+  /* 外围（卡片自身）收紧一点，把空间让给进度条 */
+  padding: 9px 10px;
+  gap: 4px;
+}
+
+/* 进度条卡片里的倒计时 / 截止日期文字小一点 */
+.p-card.bar-card .due,
+.p-card.bar-card .late {
+  font-size: 10.5px;
+}
+
+.p-card.bar-card .p-name {
+  font-size: 14px;
+}
+
+.p-card.bar-card .p-desc {
+  font-size: 12px;
+}
+
+.p-card.bar-card .meta-row {
+  gap: 6px;
 }
 
 .bar-prog {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  margin-top: 2px;
+  gap: 5px;
+  margin-top: 1px;
 }
 
 .bar-track {
-  height: 20px;
+  height: 26px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--text) 18%, transparent);
   box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.22);
