@@ -55,12 +55,32 @@
               <div class="bar-track" role="progressbar" :aria-valuenow="statsOf(p).pct">
                 <div class="bar-fill" :style="{ width: statsOf(p).pct + '%' }" />
               </div>
-              <div class="row-between bar-info">
+              <div class="bar-info">
                 <span class="bar-pct">{{ statsOf(p).pct }}%</span>
                 <span class="bar-done">{{ progressTextOf(p) }}</span>
+                <span class="bar-steps" @click.stop>
+                  <span
+                    role="button"
+                    tabindex="0"
+                    class="bar-step"
+                    aria-label="减少"
+                    title="减少 1"
+                    @click.stop="stepBar(p, -1)"
+                  >−</span>
+                  <span
+                    role="button"
+                    tabindex="0"
+                    class="bar-step"
+                    aria-label="增加"
+                    title="增加 1"
+                    @click.stop="stepBar(p, 1)"
+                  >＋</span>
+                </span>
               </div>
             </div>
-            <TagChips v-if="p.tagIds && p.tagIds.length" :tag-ids="p.tagIds" />
+            <div class="p-foot row-between">
+              <TagChips v-if="p.tagIds && p.tagIds.length" :tag-ids="p.tagIds" />
+            </div>
           </template>
           <template v-else>
             <div class="prog-slot">
@@ -216,6 +236,12 @@ function jumpTo(letter) {
 
 function statsOf(p) {
   return projectStats(store.state, p.id)
+}
+
+// 卡片上直接加减进度（进度条模板）
+function stepBar(p, delta) {
+  const done = Math.max(0, (Number(p.progressDone) || 0) + delta)
+  store.updateProject(p.id, { progressDone: done })
 }
 
 function progressTextOf(p) {
@@ -488,8 +514,36 @@ function openCreate() {
 }
 
 .bar-info {
-  align-items: baseline;
+  display: flex;
+  align-items: center;
   gap: 8px;
+}
+
+.bar-steps {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 5px;
+}
+
+/* 直接在项目卡片上加减（不进入详情） */
+.bar-step {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--primary-deep);
+  background: color-mix(in srgb, var(--primary) 30%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--primary-deep) 45%, var(--line));
+  cursor: pointer;
+  user-select: none;
+}
+
+.bar-step:active {
+  background: color-mix(in srgb, var(--primary) 55%, var(--card));
 }
 
 .bar-pct {

@@ -682,6 +682,40 @@ describe('项目板块：进度条模板卡片', () => {
     expect(barCard.find('.bar-pct').text()).toBe('75%')
     expect(barCard.find('.bar-done').text()).toBe('6/8 次')
     expect(stdCard.find('.bar-track').exists()).toBe(false)
+    // 标签与标准卡片同样放在 .p-foot 里
+    expect(barCard.find('.p-foot').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('进度条卡片上可直接点 − / ＋ 加减进度，且不会跳转进详情', async () => {
+    const router = stubRouter([
+      { path: '/projects', component: { template: '<div/>' } },
+      { path: '/projects/:id', component: { template: '<div/>' } },
+    ])
+    await router.push('/projects')
+    await router.isReady()
+    const p = store.addProject({ name: '跑步打卡', template: 'bar', category: 'study', totalWorkload: 8, workloadUnit: '次', progressDone: 3 })
+    const w = mount(ProjectsView, { global: { plugins: [router] } })
+    await nextTick()
+
+    const card = w.findAll('.p-card').find((c) => c.text().includes('跑步打卡'))
+    const steps = card.findAll('.bar-step')
+    expect(steps).toHaveLength(2)
+    await steps[1].trigger('click') // ＋
+    await nextTick()
+    expect(store.state.projects.find((x) => x.id === p.id).progressDone).toBe(4)
+    expect(router.currentRoute.value.path).toBe('/projects')
+    expect(card.find('.bar-pct').text()).toBe('50%')
+
+    await steps[0].trigger('click') // −
+    await nextTick()
+    expect(store.state.projects.find((x) => x.id === p.id).progressDone).toBe(3)
+    // 不会减到负数
+    store.updateProject(p.id, { progressDone: 0 })
+    await nextTick()
+    await card.findAll('.bar-step')[0].trigger('click')
+    await nextTick()
+    expect(store.state.projects.find((x) => x.id === p.id).progressDone).toBe(0)
     w.unmount()
   })
 })
