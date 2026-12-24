@@ -1,16 +1,19 @@
 import fs from 'fs'
 import path from 'path'
 
-const OWNER = 'll3971287-glitch'
-const REPO = 'lifeplanner'
+const REPO = process.env.REPO || 'lifeplanner'
 const BRANCH = process.env.BRANCH || "gh-pages"
 const DIST = process.env.HOME + '/workspace/lifeplanner/dist'
 const API = 'https://api.github.com'
 
-const cred = fs.readFileSync(process.env.HOME + '/.aicode/git-credentials', 'utf8')
-const m = cred.match(/https:\/\/([^:\s]+):([^@\s]+)@github\.com/)
+const cred = fs.readFileSync(process.env.HOME + '/.aicode/git-credentials', 'utf8').trim()
+// 凭据可能被 app 编码存储（整体反转后 base64）
+const decodeCred = (s) => Buffer.from(s.split('').reverse().join(''), 'base64').toString('utf8')
+const plain = cred.includes('@github.com') ? cred : decodeCred(cred)
+const m = plain.match(/https:\/\/([^:\s]+):([^@\s]+)@github\.com/)
 if (!m) { console.error('未找到 github.com 凭据'); process.exit(1) }
 const TOKEN = m[2]
+const OWNER = process.env.OWNER || m[1]
 
 async function api(method, url, body) {
   const res = await fetch(API + url, {
