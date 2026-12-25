@@ -76,9 +76,9 @@ export const PROJECT_TEMPLATES = ['standard', 'bar']
 const CHECKIN_PATCH_KEYS = ['name', 'unit', 'dailyTargetCount', 'fixedDurationMin', 'startDate', 'endDate', 'rule', 'countUnlimited', 'archived', 'archivedAt']
 // 最多可置顶的打卡数量
 export const MAX_PINNED_CHECKINS = 3
-const REVIEW_PATCH_KEYS = ['type', 'periodDate', 'fields', 'goals']
+const REVIEW_PATCH_KEYS = ['type', 'periodDate', 'fields', 'goals', 'energy']
 const TAG_PATCH_KEYS = ['name', 'color']
-const SETTINGS_KEYS = ['theme', 'mode', 'style', 'pomodoroFocusMin', 'pomodoroBreakMin', 'dailyFocusGoalMin', 'navOrder', 'homeOrder', 'showProjectsOnHome', 'showTodayTodosOnHome', 'homeProjectDisplay', 'showBlueprintsOnCalendar', 'blueprintDims', 'focusChain', 'soundOn', 'shop']
+const SETTINGS_KEYS = ['theme', 'mode', 'style', 'energyRules', 'pomodoroFocusMin', 'pomodoroBreakMin', 'dailyFocusGoalMin', 'navOrder', 'homeOrder', 'showProjectsOnHome', 'showTodayTodosOnHome', 'homeProjectDisplay', 'showBlueprintsOnCalendar', 'blueprintDims', 'focusChain', 'soundOn', 'shop']
 const BLUEPRINT_PATCH_KEYS = ['title', 'goalDateTs', 'goalStartTs', 'goalEndTs', 'goalText', 'dimension', 'desc', 'status', 'notes', 'noteEntries', 'level']
 const RELATION_PATCH_KEYS = ['name', 'gender', 'age', 'birthYear', 'birthMonth', 'birthDay', 'place', 'affinity', 'note']
 const GOAL_PATCH_KEYS = ['name', 'desc', 'done', 'year', 'scope', 'index', 'order']
@@ -1518,7 +1518,7 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
   }
 
   // ---------- 复盘 ----------
-  function addReview({ type = 'day', periodDate = null, fields = {}, goals = [] } = {}) {
+  function addReview({ type = 'day', periodDate = null, fields = {}, goals = [], energy = null } = {}) {
     const r = {
       id: uid(),
       type,
@@ -1531,6 +1531,8 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
         summary: fields.summary || '',
       },
       goals: Array.isArray(goals) ? [...goals] : [],
+      // 每日精力复盘的结构化数据（没有则为 null）
+      energy: energy && typeof energy === 'object' ? JSON.parse(JSON.stringify(energy)) : null,
       createdAt: now(),
       updatedAt: now(),
     }
@@ -1545,6 +1547,9 @@ export function createStore({ dbImpl = db, now = () => Date.now() } = {}) {
     const { fields: f, ...rest } = p
     patch(r, rest, REVIEW_PATCH_KEYS)
     if (f && typeof f === 'object') r.fields = { ...r.fields, ...f }
+    if ('energy' in p && p.energy && typeof p.energy === 'object') {
+      r.energy = JSON.parse(JSON.stringify(p.energy))
+    }
     r.updatedAt = now()
     scheduleSave()
     return r

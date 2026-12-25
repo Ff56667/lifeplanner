@@ -5,10 +5,16 @@
         <h1 class="greet">{{ greetText }}</h1>
         <p class="muted date-line">{{ fullDateText }}</p>
       </div>
-      <button type="button" class="time-entry" title="进入打卡板块" @click="router.push('/checkins')">
-        <Icon name="checkCircle" :size="15" />
-        <span>打卡</span>
-      </button>
+      <div class="hello-actions">
+        <button type="button" class="time-entry review-entry" title="进入复盘板块" @click="router.push('/reviews')">
+          <Icon name="book" :size="15" />
+          <span>复盘</span>
+        </button>
+        <button type="button" class="time-entry" title="进入打卡板块" @click="router.push('/checkins')">
+          <Icon name="checkCircle" :size="15" />
+          <span>打卡</span>
+        </button>
+      </div>
     </header>
 
     <div ref="homeGridRef" class="home-grid">
@@ -886,6 +892,13 @@ const todayReviewDone = computed(() => reviewsFor(store.state, 'day').some((r) =
 
 .hello-main {
   min-width: 0;
+}
+
+.hello-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
 }
 
 .time-entry {

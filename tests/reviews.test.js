@@ -200,22 +200,37 @@ describe('ReviewsView', () => {
     w.unmount()
   })
 
-  it('写新复盘保存并出现在列表', async () => {
+  it('写周复盘（原表单）保存并出现在列表', async () => {
     const w = mountView()
+    await w.findAll('.seg-item')[1].trigger('click') // 周复盘
+    await nextTick()
     await w.find('.btn-primary').trigger('click')
     await nextTick()
     const panel = document.body.querySelector('.modal-panel')
     expect(panel).toBeTruthy()
     const areas = panel.querySelectorAll('textarea')
-    // 日复盘：第 3 个 textarea 是「今天的感受」(summary)
-    areas[2].value = '今天总结'
-    areas[2].dispatchEvent(new Event('input'))
+    areas[4].value = '周总结内容'
+    areas[4].dispatchEvent(new Event('input'))
     await nextTick()
     const saveBtn = [...panel.querySelectorAll('button')].find((b) => b.textContent.includes('保存复盘'))
     saveBtn.click()
     await new Promise((r) => setTimeout(r, 10))
     expect(store.state.reviews).toHaveLength(1)
-    expect(w.text()).toContain('今天总结')
+    expect(store.state.reviews[0].type).toBe('week')
+    await w.findAll('.seg-item')[1].trigger('click')
+    await nextTick()
+    expect(w.text()).toContain('周总结内容')
+    w.unmount()
+  })
+
+  it('日复盘按钮改为「写每日精力复盘」，打开卡片式向导', async () => {
+    const w = mountView()
+    expect(w.find('.btn-primary').text()).toContain('写每日精力复盘')
+    await w.find('.btn-primary').trigger('click')
+    await nextTick()
+    const panel = document.body.querySelector('.modal-panel')
+    expect(panel.textContent).toContain('卡片 1 / 5')
+    expect(panel.textContent).toContain('疲惫／不舒服事件')
     w.unmount()
   })
 

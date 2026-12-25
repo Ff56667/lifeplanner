@@ -32,11 +32,21 @@
     </div>
 
     <div v-if="open" class="fields">
-      <div v-for="f in fieldList" :key="f.key" class="field-block">
-        <h4 class="f-name"><i class="f-dot" :style="{ background: theme.fg }" />{{ f.label }}</h4>
-        <p v-if="review.fields[f.key]" class="f-body">{{ review.fields[f.key] }}</p>
-        <p v-else class="muted f-empty">（未填写）</p>
-      </div>
+      <!-- 每日精力复盘：展示存档文本 + 分数/档位 -->
+      <template v-if="isEnergy">
+        <div class="en-score-row">
+          <span class="en-score">{{ review.energy.total }} 分</span>
+          <span class="en-tier">{{ review.energy.tier.label }} · {{ review.energy.tier.advice }}</span>
+        </div>
+        <pre class="en-text">{{ review.fields.summary }}</pre>
+      </template>
+      <template v-else>
+        <div v-for="f in fieldList" :key="f.key" class="field-block">
+          <h4 class="f-name"><i class="f-dot" :style="{ background: theme.fg }" />{{ f.label }}</h4>
+          <p v-if="review.fields[f.key]" class="f-body">{{ review.fields[f.key] }}</p>
+          <p v-else class="muted f-empty">（未填写）</p>
+        </div>
+      </template>
     </div>
     <p v-else class="muted summary-line">{{ summaryPreview }}</p>
   </div>
@@ -75,6 +85,9 @@ const PERIOD_FIELDS = [
 ]
 const fieldList = computed(() => (props.review.type === 'day' ? DAY_FIELDS : PERIOD_FIELDS))
 
+// 每日精力复盘（卡片式）：有结构化 energy 数据
+const isEnergy = computed(() => !!props.review.energy)
+
 const TYPE_THEME = {
   day: { bg: '#E3F5EE', fg: '#0F766E', char: '日' },
   week: { bg: '#F1E8FD', fg: '#7C3AED', char: '周' },
@@ -85,17 +98,48 @@ const TYPE_THEME = {
 
 const theme = computed(() => TYPE_THEME[props.review.type] || TYPE_THEME.day)
 const typeChar = computed(() => theme.value.char)
-const typeLabel = computed(() => PERIOD_TYPE_LABEL[props.review.type] || '')
+const typeLabel = computed(() => (isEnergy.value ? '每日精力复盘' : PERIOD_TYPE_LABEL[props.review.type] || ''))
 const rangeText = computed(() => periodLabel(props.review.type, props.review.periodDate))
 const updatedText = computed(() => (props.review.updatedAt ? `更新于 ${fmtDateTime(props.review.updatedAt)}` : ''))
 
 const summaryPreview = computed(() => {
+  if (isEnergy.value) return `最终得分 ${props.review.energy.total} 分 · ${props.review.energy.tier.label}：${props.review.energy.tier.advice}`
   const s = props.review.fields && props.review.fields.summary
   return s ? `总结：${s}` : '点击展开查看完整内容'
 })
 </script>
 
 <style scoped>
+.en-score-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.en-score {
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--primary-deep);
+}
+
+.en-tier {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-dim);
+}
+
+.en-text {
+  margin: 0;
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text);
+}
+
 .linked-goals {
   display: flex;
   flex-wrap: wrap;

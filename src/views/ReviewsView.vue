@@ -4,7 +4,7 @@
       <div class="row-between wrap gap8">
         <SegControl :model-value="type" :options="typeOptions" @update:model-value="type = $event" />
         <button type="button" class="btn btn-primary" @click="openCreate">
-          <Icon name="plus" :size="16" /> 写{{ PERIOD_TYPE_LABEL[type] }}
+          <Icon name="plus" :size="16" /> {{ createLabel }}
         </button>
       </div>
     </div>
@@ -18,15 +18,21 @@
         @remove="removeReview"
       />
     </template>
-    <EmptyState v-else icon="book" text="还没有{{ PERIOD_TYPE_LABEL[type] }}" hint="定期回顾，把经验沉淀下来">
+    <EmptyState v-else icon="book" text="还没有{{ type === 'day' ? '每日精力复盘' : PERIOD_TYPE_LABEL[type] }}" :hint="type === 'day' ? '按 5 张卡片记录今天，自动算出精力得分与今晚安排' : '定期回顾，把经验沉淀下来'">
       <button type="button" class="btn btn-primary" style="margin-top: 14px" @click="openCreate">
-        <Icon name="plus" :size="16" /> 写第一篇{{ PERIOD_TYPE_LABEL[type] }}
+        <Icon name="plus" :size="16" /> {{ createLabel }}
       </button>
     </EmptyState>
 
-    <BaseModal :open="form.open" :title="form.review ? '编辑' + PERIOD_TYPE_LABEL[form.review.type] : '写' + PERIOD_TYPE_LABEL[type]" @close="form.open = false">
+    <BaseModal :open="form.open" :title="modalTitle" @close="form.open = false">
+      <EnergyReviewWizard
+        v-if="form.open && form.wizard"
+        :review="form.review"
+        @close="form.open = false"
+        @saved="form.open = false"
+      />
       <ReviewFormModal
-        v-if="form.open"
+        v-else-if="form.open"
         :review="form.review"
         :default-type="type"
         @close="form.open = false"
@@ -48,20 +54,29 @@ import EmptyState from '../components/ui/EmptyState.vue'
 import BaseModal from '../components/ui/BaseModal.vue'
 import ReviewCard from '../components/review/ReviewCard.vue'
 import ReviewFormModal from '../components/review/ReviewFormModal.vue'
+import EnergyReviewWizard from '../components/review/EnergyReviewWizard.vue'
 
 const type = ref('day')
-const form = ref({ open: false, review: null })
+const form = ref({ open: false, review: null, wizard: false })
 
-const typeOptions = PERIOD_TYPES.map((t) => ({ label: PERIOD_TYPE_LABEL[t], value: t }))
+const typeOptions = PERIOD_TYPES.map((t) => ({ label: t === 'day' ? '每日精力复盘' : PERIOD_TYPE_LABEL[t], value: t }))
+
+// 日复盘已改版为「每日精力复盘」卡片式流程
+const createLabel = computed(() => (type.value === 'day' ? '写每日精力复盘' : '写' + PERIOD_TYPE_LABEL[type.value]))
+const modalTitle = computed(() => {
+  if (form.value.wizard) return (form.value.review ? '编辑' : '写') + '每日精力复盘'
+  return form.value.review ? '编辑' + PERIOD_TYPE_LABEL[form.value.review.type] : '写' + PERIOD_TYPE_LABEL[type.value]
+})
 
 const list = computed(() => reviewsFor(store.state, type.value))
 
 function openCreate() {
-  form.value = { open: true, review: null }
+  // 只有每日复盘走卡片式精力复盘向导（周/月/年/五年复盘保持原表单）
+  form.value = { open: true, review: null, wizard: type.value === 'day' }
 }
 
 function openEdit(review) {
-  form.value = { open: true, review }
+  form.value = { open: true, review, wizard: review.type === 'day' && !!review.energy }
 }
 
 async function removeReview(review) {
