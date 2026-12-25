@@ -24,15 +24,16 @@
       </button>
     </EmptyState>
 
-    <BaseModal :open="form.open" :title="modalTitle" @close="form.open = false">
-      <EnergyReviewWizard
-        v-if="form.open && form.wizard"
-        :review="form.review"
-        @close="form.open = false"
-        @saved="form.open = false"
-      />
+    <!-- 每日精力复盘：全屏闪卡式翻页（自带全屏布局，不套弹层） -->
+    <EnergyReviewWizard
+      v-if="form.open && form.wizard"
+      :review="form.review"
+      @close="form.open = false"
+      @saved="form.open = false"
+    />
+
+    <BaseModal v-if="form.open && !form.wizard" :open="true" :title="modalTitle" @close="form.open = false">
       <ReviewFormModal
-        v-else-if="form.open"
         :review="form.review"
         :default-type="type"
         @close="form.open = false"
