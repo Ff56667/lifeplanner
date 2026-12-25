@@ -228,9 +228,10 @@ describe('ReviewsView', () => {
     expect(w.find('.btn-primary').text()).toContain('写每日精力复盘')
     await w.find('.btn-primary').trigger('click')
     await nextTick()
-    const panel = document.body.querySelector('.modal-panel')
-    expect(panel.textContent).toContain('卡片 1 / 5')
-    expect(panel.textContent).toContain('疲惫／不舒服事件')
+    const screen = w.find('.er-screen')
+    expect(screen.exists()).toBe(true)
+    expect(screen.text()).toContain('卡片 1 / 5')
+    expect(screen.text()).toContain('疲惫／不舒服事件')
     w.unmount()
   })
 
