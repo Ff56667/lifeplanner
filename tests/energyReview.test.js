@@ -145,7 +145,7 @@ describe('EnergyReviewWizard 卡片式流程', () => {
     expect(w.text()).toContain('疲惫／不舒服事件')
     expect(w.text()).not.toContain('身体不适')
 
-    await w.findAll('button').find((b) => b.text() === '下一步').trigger('click')
+    await w.findAll('button').find((b) => b.text() === '下一页').trigger('click')
     await nextTick()
     expect(w.text()).toContain('卡片 2 / 5')
     expect(w.text()).toContain('身体不适')
@@ -157,7 +157,7 @@ describe('EnergyReviewWizard 卡片式流程', () => {
     expect(w.text()).toContain('学习与其他消耗')
 
     // 回退到卡片 2 再前进
-    await w.findAll('button').find((b) => b.text() === '上一步').trigger('click')
+    await w.findAll('button').find((b) => b.text() === '上一页').trigger('click')
     await nextTick()
     expect(w.text()).toContain('卡片 2 / 5')
     w.unmount()
@@ -186,7 +186,7 @@ describe('EnergyReviewWizard 卡片式流程', () => {
     expect(w.text()).toContain('本条扣 10 分')
 
     // 卡片 2：跳过
-    await w.findAll('button').find((b) => b.text() === '下一步').trigger('click')
+    await w.findAll('button').find((b) => b.text() === '下一页').trigger('click')
     await nextTick()
     expect(w.text()).toContain('卡片 2 / 5')
     await w.findAll('button').find((b) => b.text() === '跳过这张').trigger('click')
@@ -201,7 +201,7 @@ describe('EnergyReviewWizard 卡片式流程', () => {
     await nextTick()
     expect(rows[0].text()).toContain('本条扣 15 分')
 
-    await w.findAll('button').find((b) => b.text() === '下一步').trigger('click')
+    await w.findAll('button').find((b) => b.text() === '下一页').trigger('click')
     await nextTick()
     // 卡片 4：下午积极事件 +5
     await w.findAll('button').find((b) => b.text().includes('添加一条记录')).trigger('click')
@@ -211,7 +211,7 @@ describe('EnergyReviewWizard 卡片式流程', () => {
     await rows[0].findAll('.er-lv').find((b) => b.text() === '+5').trigger('click')
     await nextTick()
 
-    await w.findAll('button').find((b) => b.text() === '下一步').trigger('click')
+    await w.findAll('button').find((b) => b.text() === '下一页').trigger('click')
     await nextTick()
     // 卡片 5：汇总
     expect(w.text()).toContain('卡片 5 / 5')
@@ -264,7 +264,7 @@ describe('EnergyReviewWizard 卡片式流程', () => {
     expect(w.findAll('.er-row')[0].findAll('input')[1].element.value).toBe('吵架')
 
     for (let i = 0; i < 4; i += 1) {
-      await w.findAll('button').find((b) => b.text() === '下一步').trigger('click')
+      await w.findAll('button').find((b) => b.text() === '下一页').trigger('click')
       await nextTick()
     }
     expect(w.text()).toContain('卡片 5 / 5')
@@ -274,6 +274,100 @@ describe('EnergyReviewWizard 卡片式流程', () => {
     expect(store.state.reviews).toHaveLength(1)
     expect(store.state.reviews[0].id).toBe(r.id)
     expect(store.state.reviews[0].energy.total).toBe(80)
+    w.unmount()
+  })
+})
+
+describe('EnergyReviewWizard 闪卡界面', () => {
+  it('全屏单卡：内容在居中卡片里，底部有进度点、上一页、下一页；可左右滑动翻页', async () => {
+    const w = mount(EnergyReviewWizard)
+    await nextTick()
+    expect(w.find('.er-screen').exists()).toBe(true)
+    expect(w.find('.er-stage').exists()).toBe(true)
+    expect(w.find('.er-flash').exists()).toBe(true)
+    // 一次只显示一张卡
+    expect(w.findAll('.er-flash')).toHaveLength(1)
+    // 底部：进度点 + 上一页 / 下一页
+    expect(w.findAll('.er-dot')).toHaveLength(5)
+    const prev = w.findAll('button').find((b) => b.text() === '上一页')
+    expect(prev.attributes('disabled')).toBeDefined()
+    expect(w.findAll('button').find((b) => b.text() === '下一页')).toBeTruthy()
+
+    // 左右滑动：左滑 → 下一张；右滑 → 上一张
+    const stage = w.find('.er-stage').element
+    const swipe = (fromX, toX) => {
+      const start = new Event('touchstart')
+      start.changedTouches = [{ clientX: fromX, clientY: 100 }]
+      stage.dispatchEvent(start)
+      const end = new Event('touchend')
+      end.changedTouches = [{ clientX: toX, clientY: 102 }]
+      stage.dispatchEvent(end)
+    }
+    swipe(220, 60) // 左滑
+    await nextTick()
+    expect(w.text()).toContain('卡片 2 / 5')
+    expect(w.text()).toContain('身体不适')
+    swipe(60, 220) // 右滑
+    await nextTick()
+    expect(w.text()).toContain('卡片 1 / 5')
+    // 竖向滑动不翻页
+    swipe(200, 205)
+    await nextTick()
+    expect(w.text()).toContain('卡片 1 / 5')
+    // 点进度点直接跳页
+    await w.findAll('.er-dot')[4].trigger('click')
+    await nextTick()
+    expect(w.text()).toContain('卡片 5 / 5')
+    w.unmount()
+  })
+
+  it('总结页为卡片式：总分卡 + 扣分明细卡 + 加分明细卡 + 档位安排卡，不使用 1~5 编号排版', async () => {
+    const w = mount(EnergyReviewWizard)
+    await nextTick()
+    // 卡片 1 加一条中度（扣 15）
+    await w.findAll('button').find((b) => b.text().includes('添加一条记录')).trigger('click')
+    await nextTick()
+    let row = w.find('.er-row')
+    await row.findAll('input')[1].setValue('被批评')
+    await row.findAll('.er-lv').find((b) => b.text().includes('中度')).trigger('click')
+    await nextTick()
+    // 卡片 4 加 5 分
+    await w.findAll('.er-dot')[3].trigger('click')
+    await nextTick()
+    await w.findAll('button').find((b) => b.text().includes('添加一条记录')).trigger('click')
+    await nextTick()
+    row = w.find('.er-row')
+    await row.find('input').setValue('散步')
+    await row.findAll('.er-lv').find((b) => b.text() === '+5').trigger('click')
+    await nextTick()
+    // 到总结页
+    await w.findAll('.er-dot')[4].trigger('click')
+    await nextTick()
+
+    const sum = w.find('.er-summary')
+    expect(sum.exists()).toBe(true)
+    // 总分卡
+    expect(sum.find('.sum-hero').exists()).toBe(true)
+    expect(sum.find('.sum-total').text()).toBe('90')
+    expect(sum.find('.sum-of').text()).toBe('/ 100')
+    expect(sum.find('.er-initial').text()).toBe('100')
+    expect(sum.find('.er-deduct').text()).toBe('15')
+    expect(sum.find('.er-plus').text()).toBe('5')
+    expect(sum.find('.sum-tier-badge').text()).toBe('≥ 60 分')
+    // 分组卡片：扣分明细、加分明细、档位安排
+    const groups = sum.findAll('.sum-group')
+    expect(groups.length).toBe(3)
+    expect(groups[0].text()).toContain('扣分明细')
+    expect(groups[0].text()).toContain('被批评')
+    expect(groups[0].findAll('.sum-sec').length).toBe(3)
+    expect(groups[1].text()).toContain('下午加分明细')
+    expect(groups[1].text()).toContain('散步')
+    expect(groups[2].text()).toContain('当前档位与今晚安排')
+    expect(groups[2].text()).toContain('可以做复杂的事情')
+    expect(groups[2].find('.sum-tier-name').text()).toBe('≥ 60 分')
+    // 不再使用「一、二、三、四、五」式编号排版
+    expect(sum.text()).not.toContain('一、')
+    expect(sum.text()).not.toContain('五、')
     w.unmount()
   })
 })
