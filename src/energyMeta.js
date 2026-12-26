@@ -36,21 +36,22 @@ export const REST_KINDS = [
   { key: 'ineffective', label: '无效放松' },
 ]
 
-// 每条记录所属时间段（早上 / 上午 / 下午）
+// 每条记录所属时间段（上午 / 下午 / 晚上）
 export const ENERGY_PERIODS = [
-  { key: 'morning', label: '早上' },
-  { key: 'forenoon', label: '上午' },
+  { key: 'morning', label: '上午' },
   { key: 'afternoon', label: '下午' },
+  { key: 'evening', label: '晚上' },
 ]
 
-export const ENERGY_PERIOD_LABEL = { morning: '早上', forenoon: '上午', afternoon: '下午' }
+// 旧数据里的 morning 表示「早上」，一并显示为 上午
+export const ENERGY_PERIOD_LABEL = { morning: '上午', forenoon: '上午', afternoon: '下午', evening: '晚上' }
 
-// 默认时间段：按时钟推断（9 点前=早上，12 点前=上午，其余=下午）
+// 默认时间段：按时钟推断（12 点前=上午，18 点前=下午，其余=晚上）
 export function defaultPeriod(nowTs = Date.now()) {
   const h = new Date(nowTs).getHours()
-  if (h < 9) return 'morning'
-  if (h < 12) return 'forenoon'
-  return 'afternoon'
+  if (h < 12) return 'morning'
+  if (h < 18) return 'afternoon'
+  return 'evening'
 }
 
 export const ENERGY_CARDS = [
@@ -58,7 +59,6 @@ export const ENERGY_CARDS = [
   { key: 'body', title: '身体不适', hint: '记录每一次身体不适：具体部位、症状、次数、程度' },
   { key: 'consume', title: '学习与其他消耗', hint: '记录学习以及其他费精力的事情：内容、累计时长' },
   { key: 'rest', title: '休息事件', hint: '记录休息：有效放松加分，无效放松扣分' },
-  { key: 'summary', title: '结果汇总', hint: '汇总扣分与加分，得出最终得分与今晚安排' },
 ]
 
 // 合并设置里的自定义规则（只覆盖提供的字段）
