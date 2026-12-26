@@ -4,8 +4,11 @@ import { nextTick } from 'vue'
 import { store, defaultState } from '../src/store.js'
 import EnergyReviewWizard from '../src/components/review/EnergyReviewWizard.vue'
 import ReviewCard from '../src/components/review/ReviewCard.vue'
+import EnergyBarChart from '../src/components/review/EnergyBarChart.vue'
+import { energyScoreSeries } from '../src/selectors.js'
 import {
   DEFAULT_ENERGY_RULES,
+  defaultPeriod,
   energyRules,
   levelDeduct,
   consumeDeduct,
@@ -95,10 +98,13 @@ describe('每日精力复盘：默认规则与计分', () => {
     const text = energySummaryText(
       day,
       {
-        tired: [{ tag: '情绪', text: '被批评', count: 2, level: 'moderate' }],
+        tired: [{ tag: '情绪', text: '被批评', count: 2, level: 'moderate', period: 'afternoon' }],
         body: [],
-        consume: [{ kind: 'study', text: '背单词', minutes: 60 }],
-        positive: [{ text: '散步', points: 5 }],
+        consume: [{ kind: 'study', text: '背单词', minutes: 60, period: 'morning' }],
+        rest: [
+          { kind: 'effective', text: '散步', minutes: 30, period: 'afternoon' },
+          { kind: 'ineffective', text: '刷手机', minutes: 30 },
+        ],
       },
       rules
     )
@@ -106,15 +112,17 @@ describe('每日精力复盘：默认规则与计分', () => {
     expect(lines[0]).toBe('日期：2026-12-25')
     expect(lines[1]).toBe('初始分：100')
     expect(lines[2]).toBe('一、疲惫／不舒服事件')
-    expect(lines[3]).toBe('- 情绪｜被批评｜2 次｜中度｜扣 30')
+    expect(lines[3]).toBe('- 下午·情绪｜被批评｜2 次｜中度｜扣 30')
     expect(lines[4]).toBe('二、身体不适')
     expect(lines[5]).toBe('- 无')
     expect(lines[6]).toBe('三、学习与其他消耗')
-    expect(lines[7]).toBe('- 学习｜背单词｜60 分钟｜扣 15')
-    expect(lines[8]).toBe('四、下午积极事件')
-    expect(lines[9]).toBe('- 散步｜加 5')
-    expect(lines[10]).toBe('五、最终得分：60')
-    expect(lines[11]).toBe('六、当前档位与今晚安排：≥ 60 分 · 可以做复杂的事情')
+    expect(lines[7]).toBe('- 早上·学习｜背单词｜60 分钟｜扣 15')
+    expect(lines[8]).toBe('四、休息事件')
+    expect(lines[9]).toBe('- 下午·有效放松｜散步｜30 分钟｜加 7.5')
+    expect(lines[10]).toBe('- 无效放松｜刷手机｜30 分钟｜扣 7.5')
+    // 100 − 30 − 15 − 7.5 + 7.5 = 55
+    expect(lines[11]).toBe('五、最终得分：55')
+    expect(lines[12]).toBe('六、当前档位与今晚安排：50～59 分 · 只做简单、轻松的事情，不做高消耗任务')
     expect(text).toContain('本次使用默认规则')
     expect(energyTitle(day)).toBe('2026-12-25 每日精力复盘')
   })
@@ -163,7 +171,7 @@ describe('EnergyReviewWizard 卡片式流程', () => {
     w.unmount()
   })
 
-  it('补充多条记录并汇总：疲惫(中度×2=30 + 轻度10) + 消耗 60 分钟(15) + 下午加 5 → 50 分，保存为每日精力复盘', async () => {
+  it('补充多条记录并汇总：疲惫(中度×2=30 + 轻度10) + 消耗 60 分钟(15) + 有效放松 60 分钟(+15) → 60 分，保存为每日精力复盘', async () => {
     const w = await mountWizard()
     // 卡片 1：两条记录
     await w.findAll('button').find((b) => b.text().includes('添加一条记录')).trigger('click')
@@ -203,13 +211,17 @@ describe('EnergyReviewWizard 卡片式流程', () => {
 
     await w.findAll('button').find((b) => b.text() === '下一页').trigger('click')
     await nextTick()
-    // 卡片 4：下午积极事件 +5
+    // 卡片 4：休息事件 —— 有效放松 60 分钟（加 15 分）
+    expect(w.text()).toContain('卡片 4 / 5')
+    expect(w.text()).toContain('休息事件')
     await w.findAll('button').find((b) => b.text().includes('添加一条记录')).trigger('click')
     await nextTick()
     rows = w.findAll('.er-row')
-    await rows[0].find('input').setValue('和朋友散步')
-    await rows[0].findAll('.er-lv').find((b) => b.text() === '+5').trigger('click')
+    expect(rows[0].find('select').element.value).toBe('effective')
+    await rows[0].findAll('input')[0].setValue('和朋友散步')
+    await rows[0].findAll('input')[1].setValue(60)
     await nextTick()
+    expect(rows[0].text()).toContain('加 15 分')
 
     await w.findAll('button').find((b) => b.text() === '下一页').trigger('click')
     await nextTick()
@@ -217,10 +229,10 @@ describe('EnergyReviewWizard 卡片式流程', () => {
     expect(w.text()).toContain('卡片 5 / 5')
     expect(w.find('.er-initial').text()).toBe('100')
     expect(w.find('.er-deduct').text()).toBe('55')
-    expect(w.find('.er-plus').text()).toBe('5')
-    expect(w.find('.er-total').text()).toBe('50')
-    expect(w.text()).toContain('50～59 分')
-    expect(w.text()).toContain('只做简单、轻松的事情，不做高消耗任务')
+    expect(w.find('.er-plus').text()).toBe('15')
+    expect(w.find('.er-total').text()).toBe('60')
+    expect(w.text()).toContain('≥ 60 分')
+    expect(w.text()).toContain('可以做复杂的事情')
     expect(w.text()).toContain('已跳过')
 
     await w.findAll('button').find((b) => b.text() === '保存复盘').trigger('click')
@@ -228,18 +240,20 @@ describe('EnergyReviewWizard 卡片式流程', () => {
     expect(store.state.reviews).toHaveLength(1)
     const r = store.state.reviews[0]
     expect(r.type).toBe('day')
-    expect(r.energy.total).toBe(50)
-    expect(r.energy.tier.label).toBe('50～59 分')
+    expect(r.energy.total).toBe(60)
+    expect(r.energy.tier.label).toBe('≥ 60 分')
     expect(r.energy.tired).toHaveLength(2)
+    expect(r.energy.rest).toHaveLength(1)
     expect(r.energy.skipped.body).toBe(true)
     expect(r.fields.summary).toContain('日期：')
-    expect(r.fields.summary).toContain('五、最终得分：50')
-    expect(r.fields.summary).toContain('六、当前档位与今晚安排：50～59 分 · 只做简单、轻松的事情，不做高消耗任务')
+    expect(r.fields.summary).toContain('四、休息事件')
+    expect(r.fields.summary).toContain('五、最终得分：60')
+    expect(r.fields.summary).toContain('六、当前档位与今晚安排：≥ 60 分 · 可以做复杂的事情')
 
     // 复盘卡片上展示标题与得分
     const card = mount(ReviewCard, { props: { review: r } })
     expect(card.text()).toContain('每日精力复盘')
-    expect(card.text()).toContain('最终得分 50 分')
+    expect(card.text()).toContain('最终得分 60 分')
     card.unmount()
   })
 
@@ -331,14 +345,13 @@ describe('EnergyReviewWizard 闪卡界面', () => {
     await row.findAll('input')[1].setValue('被批评')
     await row.findAll('.er-lv').find((b) => b.text().includes('中度')).trigger('click')
     await nextTick()
-    // 卡片 4 加 5 分
+    // 卡片 4 有效放松 30 分钟（默认，加 7.5 分）
     await w.findAll('.er-dot')[3].trigger('click')
     await nextTick()
     await w.findAll('button').find((b) => b.text().includes('添加一条记录')).trigger('click')
     await nextTick()
     row = w.find('.er-row')
-    await row.find('input').setValue('散步')
-    await row.findAll('.er-lv').find((b) => b.text() === '+5').trigger('click')
+    await row.findAll('input')[0].setValue('散步')
     await nextTick()
     // 到总结页
     await w.findAll('.er-dot')[4].trigger('click')
@@ -348,26 +361,135 @@ describe('EnergyReviewWizard 闪卡界面', () => {
     expect(sum.exists()).toBe(true)
     // 总分卡
     expect(sum.find('.sum-hero').exists()).toBe(true)
-    expect(sum.find('.sum-total').text()).toBe('90')
+    expect(sum.find('.sum-total').text()).toBe('92.5')
     expect(sum.find('.sum-of').text()).toBe('/ 100')
     expect(sum.find('.er-initial').text()).toBe('100')
     expect(sum.find('.er-deduct').text()).toBe('15')
-    expect(sum.find('.er-plus').text()).toBe('5')
+    expect(sum.find('.er-plus').text()).toBe('7.5')
     expect(sum.find('.sum-tier-badge').text()).toBe('≥ 60 分')
-    // 分组卡片：扣分明细、加分明细、档位安排
+    // 分组卡片：扣分明细、加分明细、档位安排、近期得分条状图
     const groups = sum.findAll('.sum-group')
-    expect(groups.length).toBe(3)
+    expect(groups.length).toBe(4)
     expect(groups[0].text()).toContain('扣分明细')
     expect(groups[0].text()).toContain('被批评')
-    expect(groups[0].findAll('.sum-sec').length).toBe(3)
-    expect(groups[1].text()).toContain('下午加分明细')
+    expect(groups[0].findAll('.sum-sec').length).toBe(4) // 疲惫 / 身体 / 消耗 / 无效放松
+    expect(groups[1].text()).toContain('加分明细')
+    expect(groups[1].text()).toContain('有效放松')
     expect(groups[1].text()).toContain('散步')
-    expect(groups[2].text()).toContain('当前档位与今晚安排')
-    expect(groups[2].text()).toContain('可以做复杂的事情')
-    expect(groups[2].find('.sum-tier-name').text()).toBe('≥ 60 分')
+    // 条状图
+    expect(groups[2].find('.ebc').exists()).toBe(true)
+    expect(groups[2].text()).toContain('每日得分')
+    expect(groups[3].text()).toContain('当前档位与今晚安排')
+    expect(groups[3].text()).toContain('可以做复杂的事情')
+    expect(groups[3].find('.sum-tier-name').text()).toBe('≥ 60 分')
     // 不再使用「一、二、三、四、五」式编号排版
     expect(sum.text()).not.toContain('一、')
     expect(sum.text()).not.toContain('五、')
+    w.unmount()
+  })
+})
+
+describe('每日精力复盘：时间段 / 无效放松 / 7 天与一个月条状图', () => {
+  it('每条记录可带时间段（早上/上午/下午），默认按时钟推断', async () => {
+    expect(['morning', 'forenoon', 'afternoon']).toContain(defaultPeriod(Date.parse('2026-12-25T07:30:00')))
+    expect(defaultPeriod(Date.parse('2026-12-25T07:30:00'))).toBe('morning')
+    expect(defaultPeriod(Date.parse('2026-12-25T10:30:00'))).toBe('forenoon')
+    expect(defaultPeriod(Date.parse('2026-12-25T15:30:00'))).toBe('afternoon')
+
+    const w = mount(EnergyReviewWizard)
+    await nextTick()
+    await w.findAll('button').find((b) => b.text().includes('添加一条记录')).trigger('click')
+    await nextTick()
+    const row = w.find('.er-row')
+    const periodSel = row.findAll('select').at(-1)
+    expect(['morning', 'forenoon', 'afternoon']).toContain(periodSel.element.value)
+    await periodSel.setValue('morning')
+    await row.findAll('input')[1].setValue('头痛')
+    await nextTick()
+    // 直接跳到总结并保存
+    await w.findAll('.er-dot')[4].trigger('click')
+    await nextTick()
+    await w.findAll('button').find((b) => b.text() === '保存复盘').trigger('click')
+    await nextTick()
+    const e = store.state.reviews[0].energy
+    expect(e.tired[0].period).toBe('morning')
+    expect(store.state.reviews[0].fields.summary).toContain('- 早上·')
+    w.unmount()
+  })
+
+  it('无效放松：每 30 分钟扣 7.5 分（本行显示「扣 X 分」），并计入扣分合计', async () => {
+    const w = mount(EnergyReviewWizard)
+    await nextTick()
+    // 卡片 1 跳过
+    await w.findAll('button').find((b) => b.text() === '跳过这张').trigger('click')
+    await nextTick()
+    await w.findAll('button').find((b) => b.text() === '跳过这张').trigger('click')
+    await nextTick()
+    await w.findAll('button').find((b) => b.text() === '跳过这张').trigger('click')
+    await nextTick()
+    expect(w.text()).toContain('卡片 4 / 5')
+    await w.findAll('button').find((b) => b.text().includes('添加一条记录')).trigger('click')
+    await nextTick()
+    const row = w.find('.er-row')
+    await row.find('select').setValue('ineffective')
+    await row.findAll('input')[0].setValue('刷短视频')
+    await row.findAll('input')[1].setValue(60)
+    await nextTick()
+    expect(row.text()).toContain('扣 15 分')
+    // 总结
+    await w.findAll('button').find((b) => b.text() === '下一页').trigger('click')
+    await nextTick()
+    expect(w.find('.er-deduct').text()).toBe('15')
+    expect(w.find('.er-total').text()).toBe('85')
+    expect(w.text()).toContain('无效放松')
+    expect(w.text()).toContain('刷短视频')
+    await w.findAll('button').find((b) => b.text() === '保存复盘').trigger('click')
+    await nextTick()
+    expect(store.state.reviews[0].energy.rest[0]).toMatchObject({ kind: 'ineffective', minutes: 60 })
+    expect(store.state.reviews[0].energy.total).toBe(85)
+    w.unmount()
+  })
+
+  it('近期得分条状图：默认 7 天，可切到一个月（30 天），每天一根柱，按分数着色', async () => {
+    const day = startOfDayTs(Date.now())
+    store.addReview({
+      type: 'day',
+      periodDate: day,
+      fields: { summary: 'x' },
+      energy: { tired: [], body: [], consume: [], rest: [], total: 70, tier: { key: 'gte60', label: '≥ 60 分', advice: '可以做复杂的事情' } },
+    })
+    store.addReview({
+      type: 'day',
+      periodDate: day - 2 * 86400000,
+      fields: { summary: 'y' },
+      energy: { tired: [], body: [], consume: [], rest: [], total: 35, tier: { key: 'low40', label: '≤ 40 分', advice: '不能打游戏，并考虑延长休息时间' } },
+    })
+
+    // 选择器
+    const s7 = energyScoreSeries(store.state, 7, Date.now())
+    expect(s7).toHaveLength(7)
+    expect(s7[6].total).toBe(70)
+    expect(s7[4].total).toBe(35)
+    expect(s7[5].total).toBeNull()
+    expect(energyScoreSeries(store.state, 30, Date.now())).toHaveLength(30)
+
+    // 组件
+    const w = mount(EnergyBarChart)
+    await nextTick()
+    expect(w.findAll('.ebc-col')).toHaveLength(7)
+    const bars = w.findAll('.ebc-bar')
+    expect(bars).toHaveLength(2)
+    const heights = bars.map((b) => b.attributes('style'))
+    expect(heights.some((h) => h.includes('height: 70%'))).toBe(true)
+    expect(heights.some((h) => h.includes('height: 35%'))).toBe(true)
+    expect(w.findAll('.ebc-col.empty')).toHaveLength(5)
+
+    // 切到一个月
+    await w.findAll('.seg-item')[1].trigger('click')
+    await nextTick()
+    expect(w.findAll('.ebc-col')).toHaveLength(30)
+    expect(w.find('.ebc').classes()).toContain('ebc')
+    expect(w.find('.ebc-chart').classes()).toContain('dense')
     w.unmount()
   })
 })
