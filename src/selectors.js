@@ -1055,3 +1055,27 @@ export function dayStatusMap(state) {
 export function dayStatusOf(state, dayTs) {
   return dayStatusMap(state)[fmtDate(dayTs)] || null
 }
+
+// 每日精力复盘：最近 N 天的分数序列（没记录的天 total 为 null）
+export function energyScoreSeries(state, days = 7, nowTs = Date.now()) {
+  const n = Math.max(1, Number(days) || 7)
+  const today = startOfDayTs(nowTs)
+  const byDay = new Map()
+  for (const r of state.reviews || []) {
+    if (r.type !== 'day' || !r.energy) continue
+    const d = startOfDayTs(r.periodDate || 0)
+    byDay.set(d, Number(r.energy.total) || 0)
+  }
+  const out = []
+  for (let i = n - 1; i >= 0; i -= 1) {
+    const day = today - i * DAY_MS
+    const dt = new Date(day)
+    out.push({
+      day,
+      dateStr: fmtDate(day),
+      label: `${dt.getMonth() + 1}/${dt.getDate()}`,
+      total: byDay.has(day) ? byDay.get(day) : null,
+    })
+  }
+  return out
+}
