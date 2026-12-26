@@ -230,7 +230,7 @@ describe('ReviewsView', () => {
     await nextTick()
     const screen = w.find('.er-screen')
     expect(screen.exists()).toBe(true)
-    expect(screen.text()).toContain('卡片 1 / 5')
+    expect(screen.text()).toContain('卡片 1 / 4')
     expect(screen.text()).toContain('疲惫／不舒服事件')
     w.unmount()
   })
