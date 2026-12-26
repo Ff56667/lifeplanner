@@ -49,6 +49,9 @@
                 >
                   {{ lv.label }} · 扣 {{ levelDeduct(rules, 'tired', lv.key) }}
                 </button>
+                <select v-model="r.period" class="select er-period" aria-label="时间段">
+                  <option v-for="pd in ENERGY_PERIODS" :key="pd.key" :value="pd.key">{{ pd.label }}</option>
+                </select>
                 <span class="er-row-deduct">本条扣 {{ rowDeduct('tired', r) }} 分</span>
               </div>
             </div>
@@ -81,6 +84,9 @@
                 >
                   {{ lv.label }} · 扣 {{ levelDeduct(rules, 'body', lv.key) }}
                 </button>
+                <select v-model="r.period" class="select er-period" aria-label="时间段">
+                  <option v-for="pd in ENERGY_PERIODS" :key="pd.key" :value="pd.key">{{ pd.label }}</option>
+                </select>
                 <span class="er-row-deduct">本条扣 {{ rowDeduct('body', r) }} 分</span>
               </div>
             </div>
@@ -107,6 +113,9 @@
                 <button v-for="m in [30, 60, 90]" :key="m" type="button" class="er-lv" :class="{ on: Number(r.minutes) === m }" @click="r.minutes = m">
                   {{ m }} 分钟
                 </button>
+                <select v-model="r.period" class="select er-period" aria-label="时间段">
+                  <option v-for="pd in ENERGY_PERIODS" :key="pd.key" :value="pd.key">{{ pd.label }}</option>
+                </select>
                 <span class="er-row-deduct">本条扣 {{ rowDeduct('consume', r) }} 分</span>
               </div>
             </div>
@@ -118,32 +127,36 @@
             </button>
           </div>
 
-          <!-- 卡片 4：下午积极事件 -->
-          <div v-else-if="card.key === 'positive'" class="er-body">
-            <p class="er-rule-tip">只记录今天下午发生的积极事件；晚上发生的事情不加分。</p>
-            <div v-for="(r, i) in data.positive" :key="r.id" class="er-row">
+          <!-- 卡片 4：休息事件（有效放松加分 / 无效放松扣分） -->
+          <div v-else-if="card.key === 'rest'" class="er-body">
+            <p class="er-rule-tip">
+              有效放松每 30 分钟加 {{ rules.rest.effectivePer30 }} 分；无效放松每 30 分钟扣 {{ rules.rest.ineffectivePer30 }} 分（不足 30 分钟按比例算）。
+            </p>
+            <div v-for="(r, i) in data.rest" :key="r.id" class="er-row">
               <div class="row gap6 wrap">
-                <input v-model="r.text" class="input er-grow" placeholder="下午发生的积极事件" />
-                <input v-model.number="r.points" type="number" min="0" step="1" class="input er-num" aria-label="加分" />
-                <span class="muted mini">分</span>
-                <button type="button" class="icon-btn" title="删除这条" @click="removeRow('positive', i)">
+                <select v-model="r.kind" class="select er-kind" aria-label="放松类型">
+                  <option v-for="k in REST_KINDS" :key="k.key" :value="k.key">{{ k.label }}</option>
+                </select>
+                <input v-model="r.text" class="input er-grow" placeholder="休息时做了什么" />
+                <input v-model.number="r.minutes" type="number" min="0" step="5" class="input er-num" aria-label="时长（分钟）" />
+                <span class="muted mini">分钟</span>
+                <button type="button" class="icon-btn" title="删除这条" @click="removeRow('rest', i)">
                   <Icon name="trash" :size="14" />
                 </button>
               </div>
               <div class="row gap6 er-row-bottom wrap">
-                <button
-                  v-for="q in rules.positiveQuick"
-                  :key="'q' + q"
-                  type="button"
-                  class="er-lv"
-                  :class="{ on: Number(r.points) === q }"
-                  @click="r.points = q"
-                >
-                  +{{ q }}
+                <select v-model="r.period" class="select er-period" aria-label="时间段">
+                  <option v-for="pd in ENERGY_PERIODS" :key="pd.key" :value="pd.key">{{ pd.label }}</option>
+                </select>
+                <button v-for="m in [15, 30, 60]" :key="m" type="button" class="er-lv" :class="{ on: Number(r.minutes) === m }" @click="r.minutes = m">
+                  {{ m }} 分钟
                 </button>
+                <span class="er-row-impact" :class="r.kind === 'effective' ? 'is-plus' : 'is-minus'">
+                  {{ r.kind === 'effective' ? '加' : '扣' }} {{ rowRestPoints(r) }} 分
+                </span>
               </div>
             </div>
-            <button type="button" class="btn btn-outline btn-sm er-add" @click="addRow('positive')">
+            <button type="button" class="btn btn-outline btn-sm er-add" @click="addRow('rest')">
               <Icon name="plus" :size="13" /> 添加一条记录
             </button>
           </div>
@@ -189,6 +202,7 @@
                 </div>
                 <ul v-if="calc.tiredRows.length" class="sum-list">
                   <li v-for="r in calc.tiredRows" :key="r.id">
+                    <span v-if="ENERGY_PERIOD_LABEL[r.period]" class="sum-li-period">{{ ENERGY_PERIOD_LABEL[r.period] }}</span>
                     <span class="sum-li-tag">{{ r.tag || '未分类' }}</span>
                     <span class="sum-li-text">{{ r.text }}</span>
                     <span class="sum-li-meta">{{ r.count || 1 }} 次 · {{ ENERGY_LEVEL_LABEL[r.level] }}</span>
@@ -205,6 +219,7 @@
                 </div>
                 <ul v-if="calc.bodyRows.length" class="sum-list">
                   <li v-for="r in calc.bodyRows" :key="r.id">
+                    <span v-if="ENERGY_PERIOD_LABEL[r.period]" class="sum-li-period">{{ ENERGY_PERIOD_LABEL[r.period] }}</span>
                     <span class="sum-li-tag">{{ r.part }}</span>
                     <span class="sum-li-text">{{ r.symptom }}</span>
                     <span class="sum-li-meta">{{ r.count || 1 }} 次 · {{ ENERGY_LEVEL_LABEL[r.level] }}</span>
@@ -221,6 +236,7 @@
                 </div>
                 <ul v-if="calc.consumeRows.length" class="sum-list">
                   <li v-for="r in calc.consumeRows" :key="r.id">
+                    <span v-if="ENERGY_PERIOD_LABEL[r.period]" class="sum-li-period">{{ ENERGY_PERIOD_LABEL[r.period] }}</span>
                     <span class="sum-li-tag">{{ r.kind === 'other' ? '其他' : '学习' }}</span>
                     <span class="sum-li-text">{{ r.text }}</span>
                     <span class="sum-li-meta">{{ r.minutes }} 分钟</span>
@@ -229,24 +245,59 @@
                 </ul>
                 <p v-else class="sum-empty">{{ skipped.consume ? '已跳过' : '无' }}</p>
               </div>
+
+              <div class="sum-sec">
+                <div class="sum-sec-head">
+                  <span>无效放松</span>
+                  <span class="sum-num is-minus">−{{ calc.restIneffectiveDeduct }}</span>
+                </div>
+                <ul v-if="ineffectiveRestRows.length" class="sum-list">
+                  <li v-for="r in ineffectiveRestRows" :key="r.id">
+                    <span v-if="ENERGY_PERIOD_LABEL[r.period]" class="sum-li-period">{{ ENERGY_PERIOD_LABEL[r.period] }}</span>
+                    <span class="sum-li-text">{{ r.text }}</span>
+                    <span class="sum-li-meta">{{ r.minutes }} 分钟</span>
+                    <span class="sum-li-num">−{{ r.points }}</span>
+                  </li>
+                </ul>
+                <p v-else class="sum-empty">{{ skipped.rest ? '已跳过' : '无' }}</p>
+              </div>
             </div>
 
             <!-- 加分明细卡 -->
             <div class="sum-group">
-              <h4 class="sum-group-title">下午加分明细</h4>
+              <h4 class="sum-group-title">加分明细</h4>
               <div class="sum-sec">
                 <div class="sum-sec-head">
-                  <span>下午积极事件</span>
-                  <span class="sum-num is-plus">+{{ calc.positiveAdd }}</span>
+                  <span>有效放松</span>
+                  <span class="sum-num is-plus">+{{ calc.restEffectiveAdd }}</span>
                 </div>
-                <ul v-if="calc.positiveRows.length" class="sum-list">
+                <ul v-if="effectiveRestRows.length" class="sum-list">
+                  <li v-for="r in effectiveRestRows" :key="r.id">
+                    <span v-if="ENERGY_PERIOD_LABEL[r.period]" class="sum-li-period">{{ ENERGY_PERIOD_LABEL[r.period] }}</span>
+                    <span class="sum-li-text">{{ r.text }}</span>
+                    <span class="sum-li-meta">{{ r.minutes }} 分钟</span>
+                    <span class="sum-li-num is-plus">+{{ r.points }}</span>
+                  </li>
+                </ul>
+                <p v-else class="sum-empty">{{ skipped.rest ? '已跳过' : '无' }}</p>
+              </div>
+              <div v-if="calc.positiveRows.length" class="sum-sec">
+                <div class="sum-sec-head">
+                  <span>下午积极事件（旧记录）</span>
+                  <span class="sum-num is-plus">+{{ legacyPositiveAdd }}</span>
+                </div>
+                <ul class="sum-list">
                   <li v-for="r in calc.positiveRows" :key="r.id">
                     <span class="sum-li-text">{{ r.text }}</span>
                     <span class="sum-li-num is-plus">+{{ r.points }}</span>
                   </li>
                 </ul>
-                <p v-else class="sum-empty">{{ skipped.positive ? '已跳过' : '无' }}</p>
               </div>
+            </div>
+
+            <!-- 近期得分条状图卡 -->
+            <div class="sum-group">
+              <EnergyBarChart />
             </div>
 
             <!-- 档位与今晚安排卡 -->
@@ -296,13 +347,19 @@ import {
   ENERGY_CARDS,
   ENERGY_LEVELS,
   ENERGY_LEVEL_LABEL,
+  ENERGY_PERIODS,
+  ENERGY_PERIOD_LABEL,
   CONSUME_KINDS,
+  REST_KINDS,
   energyRules,
   levelDeduct,
   consumeDeduct,
+  restPoints,
   computeEnergy,
   energySummaryText,
+  defaultPeriod,
 } from '../../energyMeta.js'
+import EnergyBarChart from './EnergyBarChart.vue'
 
 const props = defineProps({
   review: { type: Object, default: null },
@@ -318,9 +375,11 @@ const data = reactive({
   tired: [],
   body: [],
   consume: [],
+  rest: [],
+  // 旧版「下午积极事件」记录（仅保留回写，不再新增）
   positive: [],
 })
-const skipped = reactive({ tired: false, body: false, consume: false, positive: false })
+const skipped = reactive({ tired: false, body: false, consume: false, rest: false })
 const step = ref(0)
 const dir = ref(1) // 翻页方向：1 = 下一页，-1 = 上一页
 const err = ref('')
@@ -328,7 +387,7 @@ const err = ref('')
 // 编辑已有精力复盘：回填
 if (props.review && props.review.energy) {
   const e = props.review.energy
-  for (const k of ['tired', 'body', 'consume', 'positive']) {
+  for (const k of ['tired', 'body', 'consume', 'rest', 'positive']) {
     if (Array.isArray(e[k])) data[k] = e[k].map((r) => ({ ...r, id: r.id || uid() }))
   }
   if (e.skipped && typeof e.skipped === 'object') {
@@ -343,10 +402,14 @@ const filled = computed(() => ({
   tired: data.tired.filter((r) => String(r.text || '').trim()),
   body: data.body.filter((r) => String(r.part || '').trim() || String(r.symptom || '').trim()),
   consume: data.consume.filter((r) => String(r.text || '').trim() && Number(r.minutes) > 0),
+  rest: data.rest.filter((r) => String(r.text || '').trim() && Number(r.minutes) > 0),
   positive: data.positive.filter((r) => String(r.text || '').trim() && Number(r.points) > 0),
 }))
 
 const calc = computed(() => computeEnergy(rules.value, filled.value))
+const effectiveRestRows = computed(() => calc.value.restRows.filter((r) => r.kind === 'effective'))
+const ineffectiveRestRows = computed(() => calc.value.restRows.filter((r) => r.kind === 'ineffective'))
+const legacyPositiveAdd = computed(() => Math.round(calc.value.positiveRows.reduce((a, r) => a + r.points, 0) * 10) / 10)
 
 function onDate(v) {
   if (!v) return
@@ -354,10 +417,15 @@ function onDate(v) {
 }
 
 function addRow(kind) {
-  if (kind === 'tired') data.tired.push({ id: uid(), tag: '', text: '', count: 1, level: 'mild' })
-  else if (kind === 'body') data.body.push({ id: uid(), part: '', symptom: '', count: 1, level: 'mild' })
-  else if (kind === 'consume') data.consume.push({ id: uid(), kind: 'study', text: '', minutes: 30 })
-  else data.positive.push({ id: uid(), text: '', points: rules.value.positiveQuick[0] || 5 })
+  const period = defaultPeriod()
+  if (kind === 'tired') data.tired.push({ id: uid(), tag: '', text: '', count: 1, level: 'mild', period })
+  else if (kind === 'body') data.body.push({ id: uid(), part: '', symptom: '', count: 1, level: 'mild', period })
+  else if (kind === 'consume') data.consume.push({ id: uid(), kind: 'study', text: '', minutes: 30, period })
+  else data.rest.push({ id: uid(), kind: 'effective', text: '', minutes: 30, period })
+}
+
+function rowRestPoints(r) {
+  return restPoints(rules.value, r.kind, r.minutes)
 }
 
 function removeRow(kind, i) {
@@ -435,6 +503,7 @@ function save() {
     tired: filled.value.tired.map((r) => ({ ...r, count: Math.max(1, Number(r.count) || 1) })),
     body: filled.value.body.map((r) => ({ ...r, count: Math.max(1, Number(r.count) || 1) })),
     consume: filled.value.consume.map((r) => ({ ...r, minutes: Number(r.minutes) || 0 })),
+    rest: filled.value.rest.map((r) => ({ ...r, minutes: Number(r.minutes) || 0 })),
     positive: filled.value.positive.map((r) => ({ ...r, points: Number(r.points) || 0 })),
     skipped: { ...skipped },
     initial: calc.value.initial,
@@ -660,6 +729,37 @@ function save() {
   background: var(--lv, var(--text-dim));
   margin-right: 4px;
   vertical-align: middle;
+}
+
+.er-period {
+  flex: none;
+  width: 76px;
+  padding: 3px 6px;
+  font-size: 11.5px;
+  border-radius: 8px;
+}
+
+.er-row-impact {
+  margin-left: auto;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.er-row-impact.is-plus {
+  color: var(--success);
+}
+
+.er-row-impact.is-minus {
+  color: var(--danger);
+}
+
+.sum-li-period {
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--text-dim);
+  background: color-mix(in srgb, var(--line) 55%, transparent);
 }
 
 .er-row-deduct {
